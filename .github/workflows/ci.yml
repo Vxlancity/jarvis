@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Selbsttest
+        run: node scripts/check.js
+      - name: Steuerungs-Skripte
+        run: |
+          bash -n install.sh
+          bash -n jarvis.sh
+          bash -n start.sh
+          chmod +x jarvis.sh start.sh install.sh update.js scripts/check.js
+          ./jarvis.sh help
+          ./jarvis.sh status
+      - name: Update-Screen Ausgabe
+        run: |
+          node -e "const ui=require('./lib/update-screen'); ui.banner(); ui.printUpdateScreen(['Test']); ui.successBox('OK',['Test ok']); console.log(ui.stripAnsi('\u001b[38;5;45mJARVIS\u001b[0m'));"
