@@ -1,5 +1,7 @@
 node_modules/
 data/
 logs/
+models/
+vendor/
 *.log
 .DS_Store
