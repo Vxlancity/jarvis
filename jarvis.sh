@@ -34,13 +34,24 @@ read_pid() {
 is_running() {
   local pid
   pid="$(read_pid)"
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
+  if [ -r "/proc/$pid/cmdline" ]; then
+    case "$(tr '\000' ' ' < "/proc/$pid/cmdline")" in
+      *server.js*) ;;
+      *) return 1 ;;
+    esac
+  fi
+  return 0
 }
 
 wait_health() {
   local port="$1" i
   for i in $(seq 1 50); do
-    if curl -fsS --max-time 1 "http://127.0.0.1:$port/api/health" >/dev/null 2>&1; then
+    if command -v curl >/dev/null 2>&1; then
+      if curl -fsS --max-time 1 "http://127.0.0.1:$port/api/health" >/dev/null 2>&1; then
+        return 0
+      fi
+    elif "$NODE_BIN" -e "fetch('http://127.0.0.1:$port/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; then
       return 0
     fi
     sleep 0.2
