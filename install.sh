@@ -206,7 +206,7 @@ save_token() {
 fetch_code() {
   local dir="$1" code_url
   if [ -d "$dir/.git" ]; then
-    if spin_run "Aktualisiere vorhandene Installation (git pull)" git -C "$dir" pull --ff-only origin "$BRANCH"; then
+    if spin_run "Aktualisiere vorhandene Installation (git pull)" env GIT_TERMINAL_PROMPT=0 git -C "$dir" pull --ff-only origin "$BRANCH"; then
       return 0
     fi
     ask_token
