@@ -10,3 +10,6 @@
 - Empfohlene Mindestanforderungen (RAM und freier Speicher) fuer die KI-Modelle im Installer, im Panel und in der README.
 - Update-Funktion im Web-Panel und Update-Screen in der Konsole mit Animation und Bestaetigung.
 - Ein-Befehl-Installation und Start ueber jarvis.sh.
+
+### Geaendert
+- Lizenz von MIT auf die eigene JARVIS-Lizenz 1.0 umgestellt: Mitarbeit nur fuer den Urheber und ausgewaehlte Personen, Pull Requests erlaubt, keine eigene Aenderung und keine Vermarktung.

@@ -1,21 +1,35 @@
-MIT License
+JARVIS-Lizenz 1.0
 
-Copyright (c) 2026 Vxlancity
+Copyright (c) 2026 Vxlancity. Alle Rechte vorbehalten.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Diese Lizenz gilt für den Code, die Texte und alle anderen Dateien in diesem Repository (zusammen „das Projekt“).
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. Erlaubte Nutzung
+- Der Urheber (Vxlancity) darf das Projekt uneingeschränkt nutzen, ändern und veröffentlichen.
+- Ausgewählte Personen, die der Urheber ausdrücklich schriftlich benennt, dürfen am Projekt mitarbeiten: Code und Texte lesen, ändern, testen und Änderungen im Repository speichern.
+- Alle anderen Personen dürfen das Projekt nur ansehen und Änderungen ausschließlich als Pull Request an dieses Projekt vorschlagen. Pull Requests sind ausdrücklich erlaubt und willkommen.
+- Für einen Pull Request darf eine Kopie des Projekts angelegt werden, soweit das für den Pull Request nötig ist. Die Kopie darf nicht für andere Zwecke genutzt oder weitergegeben werden.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+2. Beiträge (Pull Requests)
+- Mit dem Einreichen eines Pull Requests erlaubt die Person dem Urheber, den Beitrag unter dieser Lizenz zu nutzen, zu ändern, zu übernehmen und zu veröffentlichen.
+- Der Urheber entscheidet allein, ob ein Pull Request angenommen wird.
+- Eingereichte Beiträge müssen von der Person selbst erstellt worden sein oder eine Erlaubnis für die Einreichung haben.
+
+3. Verbotene Nutzung
+Ohne vorherige schriftliche Erlaubnis des Urhebers ist es nicht erlaubt:
+- das Projekt oder Teile davon für sich selbst oder eigene Zwecke zu ändern, zu kopieren, zu veröffentlichen oder weiterzugeben (außer als Pull Request nach Abschnitt 1);
+- das Projekt oder Teile davon zu verkaufen, zu vermarkten, zu bewerben, in kommerzielle Produkte oder Dienste einzubinden oder sonst wirtschaftlich zu nutzen;
+- das Projekt oder Teile davon unter einer anderen Lizenz zu veröffentlichen, zu lizenzieren oder weiterzuverbreiten;
+- Copyright- oder Lizenzhinweise zu entfernen oder zu ändern.
+
+4. Ausnahmen
+Jede Nutzung, die diese Lizenz nicht ausdrücklich erlaubt, braucht vorher eine schriftliche Erlaubnis des Urhebers.
+
+5. Haftung
+Das Projekt wird „wie besehen“ bereitgestellt, ohne Gewährleistung für Funktion, Fehlerfreiheit oder Eignung für einen bestimmten Zweck. Der Urheber haftet nicht für Schäden, die durch die Nutzung des Projekts entstehen, soweit das Gesetz nichts anderes vorschreibt.
+
+6. Ende der Erlaubnis
+Bei einem Verstoß gegen diese Lizenz endet die Erlaubnis zur Nutzung automatisch. Die Abschnitte 3 und 5 bleiben gültig.
+
+7. Salvatorische Klausel
+Sollte eine Bestimmung dieser Lizenz unwirksam sein, bleiben die übrigen Bestimmungen gültig. An die Stelle der unwirksamen Bestimmung tritt eine wirksame Regelung, die dem Sinn der Bestimmung am nächsten kommt.

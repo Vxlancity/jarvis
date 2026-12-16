@@ -213,7 +213,7 @@ bash scripts/test-update.sh
 
 | Teil | Wer | Lizenz |
 |---|---|---|
-| JARVIS (Code, Installer, Panel) | [Vxlancity](https://github.com/Vxlancity) | MIT |
+| JARVIS (Code, Installer, Panel) | [Vxlancity](https://github.com/Vxlancity) | JARVIS-Lizenz 1.0 (siehe [LICENSE](LICENSE)) |
 | Lokale Modelle / Chat | [Ollama](https://ollama.com) | MIT (eigenes Projekt) |
 | Laufzeit | [Node.js](https://nodejs.org) | eigene Lizenz |
 | Modelle (Qwen, Llama, Mistral) | jeweilige Anbieter | eigene Lizenzen |
@@ -224,7 +224,7 @@ Fehler und Ideen → [Issue](https://github.com/Vxlancity/jarvis/issues) in dies
 
 ## 📜 Lizenz
 
-Der Code in diesem Repo steht unter der MIT-Lizenz, siehe [`LICENSE`](LICENSE). Ollama und die Modelle haben eigene Lizenzen.
+Der Code in diesem Repo steht unter der **JARVIS-Lizenz 1.0**, siehe [`LICENSE`](LICENSE). Kurz gesagt: Nur Vxlancity und ausgewählte Personen dürfen am Projekt arbeiten. Pull Requests sind erlaubt. Das Projekt darf nicht für eigene Zwecke geändert und nicht vermarktet werden. Ollama und die Modelle haben eigene Lizenzen.
 
 <div align="center">
 
