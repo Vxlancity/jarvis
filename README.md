@@ -1,29 +1,36 @@
 # JARVIS
 
-JARVIS ist ein lokaler KI-Assistent für Linux und macOS (getestet auf Raspberry Pi OS / Debian). **Beta 0.1 ist Read-Only:** Er liest Systemdaten, Ordner und Dateien und beantwortet Fragen mit einer eigenen lokalen Engine auf Basis von llama.cpp. Er ändert nichts und führt keine Befehle aus.
+JARVIS ist ein lokaler KI-Assistent für Linux und macOS (getestet auf Raspberry Pi OS und Debian). **Beta 0.1 arbeitet ausschließlich lesend:** JARVIS liest Systemdaten, Ordner und Dateien und beantwortet Fragen über eine eigene lokale Engine auf Basis von llama.cpp. Es werden keine Dateien geändert und keine Befehle ausgeführt.
 
-Das Repo ist privat. Für Installation und Updates brauchst du ein GitHub-Token mit Lesezugriff auf `Vxlancity/jarvis`.
+Das Repository ist privat. Für Installation und Updates ist ein GitHub-Token mit Lesezugriff auf `Vxlancity/jarvis` erforderlich.
+
+## Voraussetzungen
+
+- Linux oder macOS, 64-Bit (empfohlen: Raspberry Pi OS)
+- Node.js 18 oder neuer
+- Für Updates: Git
+- Für die Engine: 64-Bit-System; Modell-Mindestanforderungen siehe Tabelle
 
 ## Installation
 
 ```bash
-GH_TOKEN=dein_token bash -c 'bash <(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw" https://api.github.com/repos/Vxlancity/jarvis/contents/install.sh)'
+GH_TOKEN=<token> bash -c 'bash <(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw" https://api.github.com/repos/Vxlancity/jarvis/contents/install.sh)'
 ```
 
 Der Installer:
 
-- installiert fehlende Pakete (Node.js, Git, curl, tar) automatisch per `sudo`/`apt` (macOS: Homebrew, falls vorhanden),
-- fragt nach Adresse, Port und KI-Modell,
+- installiert fehlende Pakete (Node.js, Git, curl, tar) automatisch per `sudo`/`apt` (macOS: Homebrew, sofern vorhanden),
+- fragt Adresse, Port und KI-Modell ab,
 - lädt llama.cpp nach `vendor/llama/` und das GGUF-Modell nach `models/`,
 - prüft die Installation und startet JARVIS.
 
-Das Token wird nur in `~/.config/jarvis/token` gespeichert (Rechte 600).
+Das Token wird in `~/.config/jarvis/token` gespeichert (Rechte 600).
 
-## Was Beta 0.1 kann
+## Funktionen in Beta 0.1
 
-- Web-Panel mit Übersicht, Chat, Dateien (nur lesen) und Updates.
-- Systemdaten, Ordner und Textdateien lesen (max. 128 KB; geschützte Dateien wie `.ssh`, `.env` sind gesperrt).
-- Chat über die eigene lokale Engine mit den Werkzeugen `system_info`, `list_dir` und `read_file`.
+- Web-Panel mit Übersicht, Chat, Dateiansicht (nur lesen) und Updates.
+- Systemdaten, Ordner und Textdateien lesen (maximal 128 KB; geschützte Dateien wie `.ssh` und `.env` sind gesperrt).
+- Chat über die lokale Engine mit den Werkzeugen `system_info`, `list_dir` und `read_file`.
 - Updates über Git mit Bestätigung in der Konsole (`./jarvis.sh update`).
 
 ## Befehle
@@ -33,12 +40,13 @@ cd ~/jarvis
 ./jarvis.sh start      # starten
 ./jarvis.sh stop       # stoppen
 ./jarvis.sh restart    # neu starten
-./jarvis.sh logs       # Logs
-./jarvis.sh update     # Update-Screen
+./jarvis.sh status     # Status anzeigen
+./jarvis.sh logs       # Logs anzeigen
+./jarvis.sh update     # Update-Bildschirm
 node scripts/check.js  # Selbsttest
 
-node scripts/engine-install.js --engine              # llama.cpp-Binary laden
-node scripts/engine-install.js --model qwen2.5:1.5b  # Modell laden
+node scripts/engine-install.js --engine               # llama.cpp-Binary laden
+node scripts/engine-install.js --model qwen2.5:1.5b   # Modell laden
 ```
 
 ## Konfiguration
@@ -64,14 +72,14 @@ Nach Änderungen: `./jarvis.sh restart`.
 | `qwen2.5:3b` | ca. 2 GB | mind. 8 GB | mind. 4 GB |
 | `mistral:7b` | ca. 4 GB | mind. 8 GB | mind. 8 GB |
 
-Die Modelle sind GGUF-Dateien (Q4_K_M). Die Engine braucht Linux oder macOS in 64-Bit. Ohne Engine und Modell funktionieren Panel und Dateien trotzdem.
+Die Modelle sind GGUF-Dateien (Q4_K_M). Die Engine benötigt Linux oder macOS in 64-Bit. Ohne Engine und Modell bleiben Panel und Dateiansicht verfügbar.
 
 ## Hinweise
 
 - Keine Fremdpakete im Node-Code (nur Node.js 18+).
-- Antworten kommen lokal. Es werden keine Daten an Cloud-Dienste gesendet.
-- Bei Problemen: `logs/jarvis.log` und `logs/engine.log`.
-- Updates brauchen eine Git-Installation. Änderungen stehen in `CHANGELOG.md`.
+- Antworten werden lokal erzeugt. Es werden keine Daten an Cloud-Dienste gesendet.
+- Logs: `logs/jarvis.log` und `logs/engine.log`.
+- Updates benötigen eine Git-Installation. Änderungen stehen in `CHANGELOG.md`.
 
 ## Lizenz
 
