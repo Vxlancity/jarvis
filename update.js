@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { ROOT, VERSION } = require('./lib/config');
@@ -9,6 +10,15 @@ const ui = require('./lib/update-screen');
 
 function short(sha) {
   return sha ? String(sha).slice(0, 7) : '?';
+}
+
+function readVersion() {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    return pkg.version || VERSION;
+  } catch {
+    return VERSION;
+  }
 }
 
 function runSelfCheck() {
@@ -111,7 +121,6 @@ async function main() {
     updater.writeState({ status: 'failed', step: 'pull', error: 'git pull: ' + pull.error.message, message: null });
     process.exit(1);
   }
-
   updater.writeState({ status: 'running', step: 'check', message: 'Prüfe Installation …' });
   const checkRun = await ui.spinnerTask('Prüfe Installation (Selbsttest)', () => runSelfCheck());
   if (!(checkRun.ok && checkRun.value.ok)) {
@@ -130,17 +139,27 @@ async function main() {
   }
   await ui.progressBar(500, 'Fast fertig');
 
-  ui.successBox('Update abgeschlossen', [
-    'Version ' + info.currentVersion + '  →  Commit ' + short(info.remoteCommit),
-    restartWarning ? 'Hinweis: Neustart meldet: ' + restartWarning : 'JARVIS läuft mit der neuen Version. Web-Panel neu laden.'
-  ]);
+  const newVersion = readVersion();
+  const versionLine = newVersion !== info.currentVersion
+    ? 'Version ' + info.currentVersion + ' → ' + newVersion + ' · Commit ' + short(info.remoteCommit)
+    : 'Version ' + newVersion + ' · Commit ' + short(info.remoteCommit);
+  const doneLine = restartWarning
+    ? 'Hinweis: Neustart meldet: ' + restartWarning
+    : noRestart
+      ? 'Update installiert. Neustart übersprungen (--no-restart).'
+      : 'JARVIS läuft mit der neuen Version. Web-Panel neu laden.';
+  ui.successBox('Update abgeschlossen', [versionLine, doneLine]);
   updater.writeState({
     status: 'done',
     step: 'done',
     from: oldHead,
     to: info.remoteCommit,
     error: null,
-    message: restartWarning ? 'Update installiert, Neustart mit Hinweis: ' + restartWarning : 'Update abgeschlossen. JARVIS läuft mit der neuen Version.'
+    message: restartWarning
+      ? 'Update installiert, Neustart mit Hinweis: ' + restartWarning
+      : noRestart
+        ? 'Update installiert. Neustart übersprungen.'
+        : 'Update abgeschlossen. JARVIS läuft mit der neuen Version.'
   });
   process.exit(0);
 }
