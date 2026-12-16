@@ -370,8 +370,8 @@ setup_engine() {
 main() {
   banner
   printf '  %sWillkommen beim JARVIS Installer.%s\n' "$CD" "$CN"
-  type_line "In wenigen Schritten installiere und starte ich JARVIS Beta 0.1 im Read-Only-Modus."
-  type_line "Du waehlst Adresse, Port und KI-Modell. Fehlende Pakete, Engine und Modell installiere ich automatisch."
+  type_line "In wenigen Schritten wird JARVIS Beta 0.1 im Read-Only-Modus installiert und gestartet."
+  type_line "Adresse, Port und KI-Modell werden abgefragt. Fehlende Pakete, Engine und Modell werden automatisch installiert."
   printf '\n'
   rule
   info "Schritt 1/6 · Voraussetzungen pruefen und installieren"
