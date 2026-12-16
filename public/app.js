@@ -13,8 +13,8 @@
     lastUpdate: null
   };
   const TITLES = {
-    overview: ['Übersicht', 'Systemstatus, Modell und Fähigkeiten'],
-    chat: ['Chat', 'Frag JARVIS – er liest nur'],
+    overview: ['Übersicht', 'Systemstatus, Modell und Funktionen'],
+    chat: ['Chat', 'Fragen an JARVIS · Nur Lesen'],
     files: ['Dateien', 'Nur Lesen: Ordner und Dateien ansehen'],
     updates: ['Updates', 'Update anfordern und in der Konsole bestätigen']
   };
@@ -140,7 +140,7 @@
     } else if (!names.length) {
       hint.textContent = 'Die Engine läuft, aber es ist kein Modell installiert. In der Konsole laden: node scripts/engine-install.js --model ' + (s.model || 'qwen2.5:1.5b');
     } else {
-      hint.textContent = 'Installierte Modelle: ' + names.length + '. Speichern wechselt das aktive Modell (Engine startet neu).';
+      hint.textContent = 'Installierte Modelle: ' + names.length + '. Beim Speichern wird das aktive Modell gewechselt (Engine startet neu).';
     }
   }
 
@@ -189,7 +189,7 @@
 
   function welcomeChat() {
     if ($('chat-log').children.length) return;
-    addMsg('bot', 'Hallo! Ich bin JARVIS. Frag mich nach dem Systemstatus oder nach Dateien – ich lese nur und ändere nichts.');
+    addMsg('bot', 'JARVIS liest Systemdaten, Ordner und Dateien. Es werden keine Änderungen vorgenommen und keine Befehle ausgeführt.');
   }
 
   async function sendChat(text) {
@@ -214,7 +214,7 @@
       const tools = Array.isArray(res.usedTools) && res.usedTools.length
         ? res.usedTools.map((t) => t.name + (t.path ? ' (' + t.path + ')' : '')).join(', ')
         : null;
-      addMsg('bot', res.reply, 'Modell: ' + res.model + (tools ? ' · Werkzeuge: ' + tools : '') + ' · Read-Only');
+      addMsg('bot', res.reply, 'Modell: ' + res.model + (tools ? ' · Werkzeuge: ' + tools : '') + ' · Nur Lesen');
     } catch (e) {
       typing.remove();
       addMsg('error', e.message);
@@ -368,13 +368,13 @@
     };
     title.textContent = titles[status] || 'Update';
     if (status === 'requested') {
-      text.textContent = 'Öffne ein Terminal und bestätige das Update in der Konsole. Der Update-Screen zeigt die Änderungen und wartet auf deine Taste.';
+      text.textContent = 'Ein Terminal öffnen und das Update in der Konsole bestätigen. Der Update-Screen zeigt die Änderungen und wartet auf eine Bestätigung.';
     } else if (status === 'pending-confirm') {
-      text.textContent = 'Der Update-Screen läuft in der Konsole. Drücke dort J, um das Update zu starten, oder N, um es abzubrechen.';
+      text.textContent = 'Der Update-Screen läuft in der Konsole. J startet das Update, N bricht ab.';
     } else if (status === 'running') {
       text.textContent = u.message || 'Änderungen werden geladen, die Installation wird geprüft und JARVIS startet neu.';
     } else if (status === 'done') {
-      text.textContent = u.message || 'JARVIS läuft mit der neuen Version. Lade das Panel neu.';
+      text.textContent = u.message || 'JARVIS läuft mit der neuen Version. Panel neu laden.';
     } else if (status === 'cancelled') {
       text.textContent = u.message || 'Das Update wurde in der Konsole abgebrochen.';
     } else if (status === 'failed') {
