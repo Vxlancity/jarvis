@@ -7,4 +7,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: tail -c 9000 public/app.js
+      - run: head -c 12500 public/app.js
