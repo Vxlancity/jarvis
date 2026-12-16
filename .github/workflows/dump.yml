@@ -1,0 +1,12 @@
+name: dump
+on:
+  push:
+    branches: [main]
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          wc -c install.sh
+          grep -nE "ich |Ich |mir |mein|dein|Dein|du |Du |dir |Dir |wir |Wir |einfach|Baustelle|Macher|Frag |installiere" install.sh || true
