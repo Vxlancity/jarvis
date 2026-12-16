@@ -5,9 +5,10 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { ROOT, VERSION, loadConfig, saveConfig } = require('./lib/config');
+const { findModel } = require('./lib/models');
 const system = require('./lib/system');
 const reader = require('./lib/reader');
-const ollama = require('./lib/ollama');
+const engine = require('./lib/engine');
 const agent = require('./lib/agent');
 const updater = require('./lib/updater');
 const views = require('./lib/views');
@@ -102,16 +103,17 @@ async function handleApi(req, res, url) {
   }
 
   if (route === '/status' && method === 'GET') {
-    const models = await ollama.listModels(cfg.ollamaUrl);
+    const eng = await engine.status(cfg);
     return sendJson(res, 200, {
       name: 'JARVIS',
       version: VERSION,
       mode: 'read-only',
       beta: true,
       model: cfg.model,
-      models: models.models,
-      ollamaOnline: models.online,
-      ollamaError: models.error || null,
+      models: eng.models,
+      engineOnline: eng.online,
+      engineLoading: eng.loading,
+      engineError: eng.error || null,
       commit: updater.currentCommit(),
       git: updater.hasGit(),
       uptimeSec: Math.round((Date.now() - STARTED_AT) / 1000),
@@ -125,8 +127,8 @@ async function handleApi(req, res, url) {
 
   if (route === '/system' && method === 'GET') {
     const info = await system.getSystemInfo();
-    const models = await ollama.listModels(cfg.ollamaUrl);
-    return sendJson(res, 200, { ...info, ollama: { online: models.online, modelCount: models.models.length } });
+    const eng = await engine.status(cfg);
+    return sendJson(res, 200, { ...info, engine: { online: eng.online, loading: eng.loading, modelCount: eng.models.length } });
   }
 
   if (route === '/files' && method === 'GET') {
@@ -146,7 +148,7 @@ async function handleApi(req, res, url) {
   }
 
   if (route === '/models' && method === 'GET') {
-    return sendJson(res, 200, await ollama.listModels(cfg.ollamaUrl));
+    return sendJson(res, 200, await engine.status(cfg));
   }
 
   if (route === '/model' && method === 'POST') {
@@ -154,8 +156,13 @@ async function handleApi(req, res, url) {
     const model = String(body.model || '').trim();
     if (!model) return sendJson(res, 400, { error: 'Modellname fehlt.' });
     if (model.length > 100 || /[\r\n]/.test(model)) return sendJson(res, 400, { error: 'Ungueltiger Modellname.' });
+    if (!findModel(model)) return sendJson(res, 400, { error: 'Unbekanntes Modell. Bitte eines der empfohlenen Modelle waehlen.' });
+    if (!engine.installedModels().some((m) => m.name === model)) {
+      return sendJson(res, 400, { error: 'Modell ' + model + ' ist nicht installiert. In der Konsole laden: node scripts/engine-install.js --model ' + model });
+    }
     const saved = saveConfig({ ...cfg, model });
-    return sendJson(res, 200, { ok: true, model: saved.model });
+    const started = await engine.restart(saved).catch((err) => ({ ok: false, error: err && err.message ? err.message : 'Engine konnte nicht gestartet werden.' }));
+    return sendJson(res, 200, { ok: true, model: saved.model, engineStarted: !!(started && started.ok), engineError: started && !started.ok ? (started.error || null) : null });
   }
 
   if (route === '/chat' && method === 'POST') {
@@ -229,9 +236,15 @@ server.on('error', (err) => {
 server.listen(cfg.port, cfg.host, () => {
   const shownHost = cfg.host === '0.0.0.0' || cfg.host === '::' ? '127.0.0.1' : cfg.host;
   console.log('JARVIS ' + VERSION + ' laeuft auf http://' + shownHost + ':' + cfg.port + ' (Bind: ' + cfg.host + ', Modus: read-only)');
+  engine.start(cfg).then((r) => {
+    if (r && r.ok && r.started) console.log('[engine] Lokale KI-Engine startet (Modell ' + cfg.model + ').');
+    else if (r && r.ok) console.log('[engine] Kein aktives Modell.');
+    else if (r && r.error) console.log('[engine] ' + r.error);
+  }).catch((err) => console.error('[engine] Startfehler:', err && err.message ? err.message : err));
 });
 
 function shutdown() {
+  engine.stop().catch(() => { /* ignorieren */ });
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 1500).unref();
 }
@@ -248,5 +261,5 @@ setInterval(() => {
       if (process.stdout.isTTY) console.log('\n\x1b[38;5;220m[JARVIS] ' + line + '\x1b[0m');
       else console.log('[JARVIS] ' + line);
     }
-  } catch { /* ignore */ }
+  } catch { /* ignorieren */ }
 }, 2000);
