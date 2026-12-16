@@ -11,12 +11,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Node.js 20
         uses: actions/setup-node@v4
         with:
           node-version: 20
       - name: Selbsttest
         run: node scripts/check.js
+      - name: Update-Ablauf (Bare-Repo)
+        run: bash scripts/test-update.sh
       - name: Steuerungs-Skripte
         run: |
           bash -n install.sh
