@@ -87,7 +87,9 @@ function serveStatic(res, relPath) {
   if (!stat.isFile()) return sendText(res, 404, 'Nicht gefunden');
   const type = STATIC_TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
   res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': type, 'Cache-Control': 'no-cache', 'Content-Length': stat.size });
-  fs.createReadStream(file).pipe(res);
+  const stream = fs.createReadStream(file);
+  stream.on('error', () => res.destroy());
+  stream.pipe(res);
 }
 
 async function handleApi(req, res, url) {
@@ -207,8 +209,13 @@ const server = http.createServer(async (req, res) => {
     return sendHtml(res, 404, views.errorPage(404, 'Seite nicht gefunden.'));
   } catch (err) {
     console.error('[server] Fehler:', err && err.message ? err.message : err);
-    if (!res.headersSent) sendJson(res, 500, { error: 'Interner Serverfehler.' });
-    else res.end();
+    if (!res.headersSent) {
+      const status = err && Number.isInteger(err.status) ? err.status : 500;
+      const message = status === 500 ? 'Interner Serverfehler.' : (err.message || 'Ungueltige Anfrage.');
+      sendJson(res, status, { error: message });
+    } else {
+      res.end();
+    }
   }
 });
 
