@@ -27,6 +27,8 @@ SELECTED=""
 SELECTED_INDEX=0
 MODEL_MIN_RAM=0
 MODEL_MIN_DISK=0
+SUDO=""
+APT_UPDATED=0
 
 ok() { printf '  %s✔%s %s\n' "$CG" "$CN" "$*"; }
 warn() { printf '  %s!%s %s\n' "$CW" "$CN" "$*"; }
@@ -43,7 +45,7 @@ banner() {
   printf '   %s%s ███  █   █ █   █   █   ███ ████ %s\n' "$C2" "$CB" "$CN"
   printf '\n'
   printf '   %sJARVIS · lokaler KI-Assistent · Beta %s · Read-Only%s\n' "$CD" "$JARVIS_VERSION" "$CN"
-  printf '   %sInstaller: Modell-Auswahl, Web-Panel, Update-Screen%s\n\n' "$CD" "$CN"
+  printf '   %sInstaller: automatische Einrichtung, Web-Panel, Update-Screen%s\n\n' "$CD" "$CN"
 }
 
 type_line() {
@@ -236,8 +238,49 @@ fetch_code() {
   return 1
 }
 
-ollama_reachable() {
-  curl -fsS --max-time 2 http://127.0.0.1:11434/api/tags >/dev/null 2>&1
+have_cmd() {
+  command -v "$1" >/dev/null 2>&1
+}
+
+as_root() {
+  if [ "$(id -u)" -eq 0 ]; then
+    "$@"
+  elif [ -n "$SUDO" ]; then
+    "$SUDO" "$@"
+  else
+    err "Administratorrechte fehlen (sudo). Bitte als root oder mit sudo ausfuehren."
+    return 1
+  fi
+}
+
+prepare_sudo() {
+  if [ "$(id -u)" -eq 0 ]; then return 0; fi
+  if ! have_cmd sudo; then
+    err "sudo wurde nicht gefunden. Pakete koennen nicht automatisch installiert werden."
+    return 1
+  fi
+  SUDO="sudo"
+  if ! "$SUDO" -v; then
+    err "sudo-Passwort konnte nicht bestaetigt werden."
+    return 1
+  fi
+  return 0
+}
+
+apt_install() {
+  local -a pkgs=("$@")
+  if [ "${#pkgs[@]}" -eq 0 ]; then return 0; fi
+  if [ "$APT_UPDATED" -eq 0 ]; then
+    as_root env DEBIAN_FRONTEND=noninteractive apt-get update -qq || return 1
+    APT_UPDATED=1
+  fi
+  as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${pkgs[@]}"
+}
+
+install_node_apt() {
+  as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ca-certificates curl gnupg || return 1
+  curl -fsSL https://deb.nodesource.com/setup_20.x | as_root env DEBIAN_FRONTEND=noninteractive bash - >/dev/null || return 1
+  as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nodejs
 }
 
 total_ram_gb() {
@@ -306,38 +349,21 @@ check_model_requirements() {
   fi
 }
 
-setup_ollama() {
+setup_engine() {
   if [ -z "$MODEL" ]; then
-    info "Kein KI-Modell gewaehlt - Ollama wird uebersprungen."
+    info "Kein KI-Modell gewaehlt - Engine und Modell werden uebersprungen."
     return 0
   fi
   check_model_requirements
-  if ! command -v ollama >/dev/null 2>&1; then
-    if confirm "Ollama installieren (fuer lokale KI-Modelle)?" j; then
-      info "Installiere Ollama ueber ollama.com/install.sh (Passwortabfrage moeglich) ..."
-      if curl -fsSL https://ollama.com/install.sh | sh; then
-        ok "Ollama installiert."
-      else
-        warn "Ollama-Installation fehlgeschlagen. Bitte manuell installieren: https://ollama.com/download"
-      fi
-    else
-      warn "Ohne Ollama kann JARVIS nicht chatten. Panel und Datei-Ansicht funktionieren trotzdem."
-    fi
+  if spin_run "Lade eigene KI-Engine (llama.cpp)" node scripts/engine-install.js --engine; then
+    ok "Eigene KI-Engine ist bereit."
   else
-    ok "Ollama ist installiert."
+    warn "KI-Engine konnte nicht geladen werden. Spaeter im Terminal: node scripts/engine-install.js --engine"
   fi
-  if command -v ollama >/dev/null 2>&1 && ! ollama_reachable; then
-    spin_run "Starte Ollama" bash -c 'setsid nohup ollama serve >/dev/null 2>&1 < /dev/null & sleep 2'
-    if ollama_reachable; then ok "Ollama ist erreichbar."; else warn "Ollama ist noch nicht erreichbar. Starte es spaeter mit: ollama serve"; fi
-  elif ollama_reachable; then
-    ok "Ollama laeuft."
-  fi
-  if command -v ollama >/dev/null 2>&1; then
-    if spin_run "Lade KI-Modell $MODEL (kann einige Minuten dauern)" ollama pull "$MODEL"; then
-      ok "Modell $MODEL ist bereit."
-    else
-      warn "Modell $MODEL konnte nicht geladen werden. Spaeter im Terminal: ollama pull $MODEL"
-    fi
+  if spin_run "Lade KI-Modell $MODEL (kann einige Minuten dauern)" node scripts/engine-install.js --model "$MODEL"; then
+    ok "Modell $MODEL ist bereit."
+  else
+    warn "Modell $MODEL konnte nicht geladen werden. Spaeter im Terminal: node scripts/engine-install.js --model $MODEL"
   fi
 }
 
@@ -345,28 +371,120 @@ main() {
   banner
   printf '  %sWillkommen beim JARVIS Installer.%s\n' "$CD" "$CN"
   type_line "In wenigen Schritten installiere und starte ich JARVIS Beta 0.1 im Read-Only-Modus."
-  type_line "Du waehlst Adresse, Port und KI-Modell. Danach laeuft das Web-Panel."
+  type_line "Du waehlst Adresse, Port und KI-Modell. Fehlende Pakete, Engine und Modell installiere ich automatisch."
   printf '\n'
   rule
-  info "Schritt 1/6 · Voraussetzungen pruefen"
-  if ! command -v node >/dev/null 2>&1; then
-    err "Node.js 18 oder neuer wird benoetigt, ist aber nicht installiert."
-    printf '    Installation auf Debian/Raspberry Pi OS:\n'
-    printf '    curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash - && sudo apt-get install -y nodejs\n'
-    exit 1
+  info "Schritt 1/6 · Voraussetzungen pruefen und installieren"
+  local os_name major pkg node_ok=0
+  os_name="$(uname -s 2>/dev/null || echo unbekannt)"
+  if [ "$os_name" = "Linux" ] && have_cmd apt-get; then
+    local -a missing=()
+    for pkg in git curl tar; do
+      if ! have_cmd "$pkg"; then missing+=("$pkg"); fi
+    done
+    node_ok=0
+    if have_cmd node; then
+      major="$(node -p "process.versions.node.split('.')[0]" 2>/dev/null || echo 0)"
+      if [ "${major:-0}" -ge 18 ]; then node_ok=1; fi
+    fi
+    if [ "${#missing[@]}" -gt 0 ] || [ "$node_ok" -eq 0 ]; then
+      info "Fuer die automatische Installation fehlender Pakete wird sudo benoetigt (Passwortabfrage moeglich)."
+      prepare_sudo || exit 1
+    fi
+    if [ "${#missing[@]}" -gt 0 ]; then
+      if spin_run "Installiere fehlende Pakete (${missing[*]}) per apt" apt_install "${missing[@]}"; then
+        ok "Fehlende Pakete installiert: ${missing[*]}"
+      else
+        err "Pakete konnten nicht automatisch installiert werden (${missing[*]}). Bitte Internetverbindung und sudo pruefen."
+        exit 1
+      fi
+    fi
+    if [ "$node_ok" -eq 0 ]; then
+      if have_cmd node; then
+        info "Node.js $(node -v) ist zu alt. Installiere Node.js 20 ..."
+      else
+        info "Node.js fehlt. Installiere Node.js 20 ..."
+      fi
+      if spin_run "Installiere Node.js 20 (NodeSource, apt)" install_node_apt; then
+        ok "Node.js 20 installiert."
+      else
+        warn "NodeSource-Installation fehlgeschlagen. Versuche System-Paket nodejs ..."
+        spin_run "Installiere Node.js (System-Paket)" apt_install nodejs || true
+      fi
+    fi
+    if ! have_cmd node; then
+      err "Node.js konnte nicht automatisch installiert werden. Bitte manuell installieren: https://nodejs.org"
+      exit 1
+    fi
+    major="$(node -p "process.versions.node.split('.')[0]" 2>/dev/null || echo 0)"
+    if [ "${major:-0}" -lt 18 ]; then
+      err "Node.js $(node -v) ist zu alt (mindestens 18 noetig). Bitte manuell aktualisieren: https://nodejs.org"
+      exit 1
+    fi
+    ok "Node.js $(node -v)"
+    for pkg in git curl tar; do
+      if ! have_cmd "$pkg"; then
+        err "$pkg konnte nicht automatisch installiert werden. Bitte manuell installieren."
+        exit 1
+      fi
+    done
+    ok "Git $(git --version | awk '{print $3}')"
+  elif [ "$os_name" = "Darwin" ]; then
+    local -a need_brew=()
+    node_ok=0
+    if have_cmd node; then
+      major="$(node -p "process.versions.node.split('.')[0]" 2>/dev/null || echo 0)"
+      if [ "${major:-0}" -ge 18 ]; then node_ok=1; fi
+    fi
+    if ! have_cmd git; then need_brew+=(git); fi
+    if ! have_cmd curl; then need_brew+=(curl); fi
+    if [ "$node_ok" -eq 0 ]; then need_brew+=(node); fi
+    if [ "${#need_brew[@]}" -gt 0 ]; then
+      if have_cmd brew; then
+        if spin_run "Installiere fehlende Pakete (${need_brew[*]}) per Homebrew" brew install "${need_brew[@]}"; then
+          ok "Fehlende Pakete installiert: ${need_brew[*]}"
+        else
+          warn "Homebrew-Installation fehlgeschlagen."
+        fi
+      else
+        err "Fehlende Pakete: ${need_brew[*]}. Bitte Node.js 18+ und Git installieren (z. B. ueber https://brew.sh) und den Installer erneut starten."
+        exit 1
+      fi
+    fi
+    if ! have_cmd node; then
+      err "Node.js konnte nicht automatisch installiert werden. Bitte manuell installieren: https://nodejs.org"
+      exit 1
+    fi
+    major="$(node -p "process.versions.node.split('.')[0]" 2>/dev/null || echo 0)"
+    if [ "${major:-0}" -lt 18 ]; then
+      err "Node.js $(node -v) ist zu alt (mindestens 18 noetig). Bitte manuell aktualisieren: https://nodejs.org"
+      exit 1
+    fi
+    if ! have_cmd git; then
+      err "Git konnte nicht automatisch installiert werden."
+      exit 1
+    fi
+    if ! have_cmd tar; then
+      err "tar fehlt und konnte nicht automatisch installiert werden."
+      exit 1
+    fi
+    ok "Node.js $(node -v)"
+    ok "Git $(git --version | awk '{print $3}')"
+  else
+    for pkg in node git curl tar; do
+      if ! have_cmd "$pkg"; then
+        err "$pkg fehlt. Die automatische Installation wird auf diesem System nicht unterstuetzt (apt-get fehlt). Bitte Node.js 18+, Git, curl und tar installieren."
+        exit 1
+      fi
+    done
+    major="$(node -p "process.versions.node.split('.')[0]" 2>/dev/null || echo 0)"
+    if [ "${major:-0}" -lt 18 ]; then
+      err "Node.js $(node -v) ist zu alt (mindestens 18 noetig). Bitte manuell aktualisieren."
+      exit 1
+    fi
+    ok "Node.js $(node -v)"
+    ok "Git $(git --version | awk '{print $3}')"
   fi
-  local major
-  major="$(node -p "process.versions.node.split('.')[0]" 2>/dev/null || echo 0)"
-  if [ "${major:-0}" -lt 18 ]; then
-    err "Node.js $(node -v) ist zu alt. Bitte Version 18 oder neuer installieren."
-    exit 1
-  fi
-  ok "Node.js $(node -v)"
-  if ! command -v git >/dev/null 2>&1; then
-    err "Git wird benoetigt (fuer Updates). Bitte installieren: sudo apt-get install -y git"
-    exit 1
-  fi
-  ok "Git $(git --version | awk '{print $3}')"
   printf '\n'
   rule
   info "Schritt 2/6 · Installationsordner"
@@ -422,7 +540,7 @@ main() {
     exit 1
   fi
   cd "$INSTALL_DIR" || { err "Ordner $INSTALL_DIR nicht gefunden."; exit 1; }
-  chmod +x install.sh jarvis.sh start.sh scripts/check.js update.js server.js 2>/dev/null || true
+  chmod +x install.sh jarvis.sh start.sh scripts/check.js scripts/engine-install.js update.js server.js 2>/dev/null || true
   ok "Code ist bereit: $INSTALL_DIR"
   show_progress "Code geladen" 35
   if spin_run "Schreibe Konfiguration" node -e "const c=require('./lib/config');const cfg=c.loadConfig();cfg.host=process.argv[1];cfg.port=Number(process.argv[2]);cfg.model=process.argv[3];c.saveConfig(cfg);" "$HOST" "$PORT" "$MODEL"; then
@@ -433,9 +551,9 @@ main() {
   fi
   printf '\n'
   rule
-  info "Schritt 5/6 · KI-Modell einrichten"
-  setup_ollama
-  show_progress "KI-Modell eingerichtet" 65
+  info "Schritt 5/6 · KI-Engine und Modell einrichten"
+  setup_engine
+  show_progress "KI-Engine und Modell geprueft" 65
   if spin_run "Pruefe Installation (Selbsttest)" node scripts/check.js --quiet; then
     ok "Selbsttest bestanden"
   else
