@@ -9,7 +9,8 @@
     busy: false,
     filePath: null,
     overlayOpen: false,
-    overlayDismissedKey: null
+    overlayDismissedKey: null,
+    lastUpdate: null
   };
   const TITLES = {
     overview: ['Übersicht', 'Systemstatus, Modell und Fähigkeiten'],
@@ -110,7 +111,7 @@
     const select = $('model-select');
     const names = (s.models || []).map((m) => m.name);
     if (s.model && !names.includes(s.model)) names.unshift(s.model);
-    const key = names.join('|') + '##' + (s.model || '');
+    const key = names.join('|') + '##' + (s.model || '') + '##' + (s.ollamaOnline ? '1' : '0') + '##' + (s.ollamaError || '');
     if (select.dataset.built === key) return;
     select.innerHTML = '';
     names.forEach((name) => {
@@ -313,6 +314,7 @@
 
   function renderUpdateState(u) {
     if (!u) return;
+    state.lastUpdate = u;
     const status = u.status || 'idle';
     $('upd-state').textContent = statusLabel(status);
     const overlay = $('update-overlay');
@@ -334,7 +336,8 @@
     }
     const active = ['requested', 'pending-confirm', 'running'].includes(status);
     const terminal = ['done', 'failed', 'cancelled'].includes(status);
-    const show = active || (terminal && state.overlayOpen && state.overlayDismissedKey !== u.updatedAt);
+    const dismissed = state.overlayDismissedKey === u.updatedAt;
+    const show = (active && !(status === 'requested' && dismissed)) || (terminal && state.overlayOpen && !dismissed);
     overlay.classList.toggle('hidden', !show);
     if (!show) return;
     state.overlayOpen = true;
@@ -389,8 +392,6 @@
         return '<div class="ustep ' + cls + '"><span class="dot">' + mark + '</span><span>' + RUN_LABELS[key] + '</span></div>';
       }).join('');
     }
-
-    if (terminal) state.overlayDismissedKey = state.overlayDismissedKey || null;
   }
 
   async function pollUpdate() {
@@ -423,7 +424,6 @@
 
   function bind() {
     document.querySelectorAll('.nav-btn').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
-
     $('model-save').addEventListener('click', async () => {
       const model = $('model-select').value;
       if (!model) return;
@@ -441,7 +441,9 @@
 
     $('chat-form').addEventListener('submit', (e) => { e.preventDefault(); sendChat($('chat-input').value); });
     $('chat-input').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat($('chat-input').value); }
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault(); sendChat($('chat-input').value);
+      }
     });
     document.querySelectorAll('#chat-suggest button').forEach((b) => b.addEventListener('click', () => sendChat(b.dataset.q)));
 
@@ -475,7 +477,7 @@
     $('upd-close').addEventListener('click', () => {
       $('update-overlay').classList.add('hidden');
       state.overlayOpen = false;
-      state.overlayDismissedKey = (state.status && state.status.update && state.status.update.updatedAt) || String(Date.now());
+      state.overlayDismissedKey = (state.lastUpdate && state.lastUpdate.updatedAt) || String(Date.now());
     });
     $('upd-reload').addEventListener('click', () => location.reload());
   }
