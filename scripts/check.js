@@ -28,8 +28,8 @@ function check(name, fn) {
 }
 
 const JS_FILES = [
-  'server.js', 'update.js', 'scripts/check.js',
-  'lib/agent.js', 'lib/config.js', 'lib/models.js', 'lib/ollama.js', 'lib/reader.js', 'lib/system.js',
+  'server.js', 'update.js', 'scripts/check.js', 'scripts/engine-install.js',
+  'lib/agent.js', 'lib/config.js', 'lib/engine.js', 'lib/models.js', 'lib/reader.js', 'lib/system.js',
   'lib/update-screen.js', 'lib/updater.js', 'lib/views.js', 'public/app.js'
 ];
 
@@ -94,9 +94,17 @@ function testReader() {
 async function httpSmoke() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-http-'));
   const port = await freePort();
+  const enginePort = await freePort();
   const child = spawn(process.execPath, ['server.js'], {
     cwd: ROOT,
-    env: { ...process.env, JARVIS_DATA_DIR: tmp, JARVIS_HOST: '127.0.0.1', JARVIS_PORT: String(port), JARVIS_MODEL: 'qwen2.5:1.5b' },
+    env: {
+      ...process.env,
+      JARVIS_DATA_DIR: tmp,
+      JARVIS_HOST: '127.0.0.1',
+      JARVIS_PORT: String(port),
+      JARVIS_ENGINE_PORT: String(enginePort),
+      JARVIS_MODEL: 'qwen2.5:1.5b'
+    },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   let log = '';
@@ -126,6 +134,14 @@ async function httpSmoke() {
     const health = await (await fetch(base + '/api/health')).json();
     if (!health.ok || health.name !== 'JARVIS' || health.mode !== 'read-only') throw new Error('health-Antwort falsch.');
 
+    const status = await (await fetch(base + '/api/status')).json();
+    if (status.engineOnline !== false) throw new Error('/api/status engineOnline falsch.');
+    if (typeof status.engineError !== 'string' || !status.engineError) throw new Error('/api/status engineError fehlt.');
+    if (!Array.isArray(status.models)) throw new Error('/api/status models fehlt.');
+
+    const sys = await (await fetch(base + '/api/system')).json();
+    if (!sys.engine || typeof sys.engine.online !== 'boolean') throw new Error('/api/system Engine-Feld fehlt.');
+
     const files = await fetch(base + '/api/files?path=~');
     if (files.status !== 200) throw new Error('/api/files Status ' + files.status);
 
@@ -134,6 +150,9 @@ async function httpSmoke() {
 
     const chat = await fetch(base + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: '' }) });
     if (chat.status !== 400) throw new Error('/api/chat leer Status ' + chat.status);
+
+    const badModel = await fetch(base + '/api/model', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'gibt-es-nicht' }) });
+    if (badModel.status !== 400) throw new Error('/api/model unbekanntes Modell Status ' + badModel.status);
 
     const missing = await fetch(base + '/gibt-es-nicht');
     if (missing.status !== 404) throw new Error('404-Seite Status ' + missing.status);
@@ -148,8 +167,8 @@ async function httpSmoke() {
   } finally {
     child.kill('SIGTERM');
     await new Promise((r) => setTimeout(r, 200));
-    try { child.kill('SIGKILL'); } catch { /* ignore */ }
-    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* ignore */ }
+    try { child.kill('SIGKILL'); } catch { /* ignorieren */ }
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* ignorieren */ }
   }
 }
 
@@ -194,10 +213,12 @@ async function main() {
       const script = [
         "const c = require(" + JSON.stringify(path.join(ROOT, 'lib', 'config.js')) + ");",
         "if (c.VERSION.indexOf('0.1.0-beta') !== 0) throw new Error('Version');",
-        "c.saveConfig({ host: '0.0.0.0', port: 3999, model: 'test:1b', ollamaUrl: 'http://127.0.0.1:11434/', readRoots: [process.env.JARVIS_DATA_DIR] });",
+        "const d = c.defaultConfig();",
+        "if (d.enginePort !== 11435 || 'ollamaUrl' in d) throw new Error('Standard-Engine-Port');",
+        "c.saveConfig({ host: '0.0.0.0', port: 3999, model: 'test:1b', enginePort: 11499, readRoots: [process.env.JARVIS_DATA_DIR] });",
         "const l = c.loadConfig();",
         "if (l.host !== '0.0.0.0' || l.port !== 3999 || l.model !== 'test:1b') throw new Error('Roundtrip');",
-        "if (l.ollamaUrl !== 'http://127.0.0.1:11434') throw new Error('URL');",
+        "if (l.enginePort !== 11499) throw new Error('Engine-Port');",
         "if (!require('node:fs').existsSync(c.CONFIG_FILE)) throw new Error('Datei fehlt');"
       ].join('\n');
       const res = runNode(['-e', script], { env: { ...process.env, JARVIS_DATA_DIR: tmp } });
@@ -244,6 +265,7 @@ async function main() {
     const html = views.panelPage({ version: '9.9.9-test' });
     if (!html.includes('9.9.9-test') || html.includes('__VERSION__')) throw new Error('Version nicht eingesetzt');
     if (!html.includes('/assets/app.js') || !html.includes('/assets/base.css') || !html.includes('/assets/style.css')) throw new Error('Assets fehlen');
+    if (!html.includes('engine-pill') || html.includes('ollama-pill') || /Ollama/i.test(html)) throw new Error('Engine-Anzeige fehlt oder Ollama-Referenz vorhanden');
     return true;
   });
 
@@ -258,15 +280,41 @@ async function main() {
     return true;
   });
 
-  check('Modelle: empfohlene Mindestanforderungen', () => {
+  check('Modelle: empfohlene Mindestanforderungen und GGUF-Quelle', () => {
     const models = require(path.join(ROOT, 'lib', 'models.js'));
     if (!Array.isArray(models.MODELS) || models.MODELS.length !== 4) throw new Error('Modellliste unvollstaendig');
     for (const m of models.MODELS) {
       if (!m.name || !(m.minRamGb > 0) || !(m.minDiskGb > 0) || !(m.downloadGb > 0)) throw new Error('Werte fehlen: ' + m.name);
+      if (!m.file || !/\.gguf$/i.test(m.file)) throw new Error('GGUF-Datei fehlt: ' + m.name);
+      if (!m.url || !/^https:\/\//.test(m.url)) throw new Error('Download-Quelle fehlt: ' + m.name);
     }
     const recommended = models.MODELS.filter((m) => m.recommended).map((m) => m.name);
     if (recommended.join(',') !== 'qwen2.5:1.5b') throw new Error('Empfehlung falsch: ' + recommended.join(','));
     if (!models.findModel('llama3.2:3b') || models.findModel('gibt-es-nicht')) throw new Error('findModel falsch');
+    return true;
+  });
+
+  check('Engine: Pfade und Fehlermeldungen', () => {
+    const engine = require(path.join(ROOT, 'lib', 'engine.js'));
+    for (const fn of ['start', 'stop', 'restart', 'status', 'chat', 'friendlyError', 'installedModels', 'modelPath', 'binaryPath', 'baseUrl']) {
+      if (typeof engine[fn] !== 'function') throw new Error('Fehlt: ' + fn);
+    }
+    if (engine.baseUrl({ enginePort: 12345 }) !== 'http://127.0.0.1:12345') throw new Error('baseUrl falsch');
+    if (engine.baseUrl({}) !== 'http://127.0.0.1:11435') throw new Error('Standard-Port falsch');
+    const mp = engine.modelPath('qwen2.5:1.5b');
+    if (!mp || !mp.endsWith('qwen2.5-1.5b-instruct-q4_k_m.gguf')) throw new Error('Modellpfad falsch');
+    if (!/Engine/i.test(engine.friendlyError({ code: 'ECONNREFUSED' }))) throw new Error('Fehlermeldung falsch');
+    if (!/Zeit/i.test(engine.friendlyError({ name: 'TimeoutError' }))) throw new Error('Timeout-Meldung falsch');
+    if (!/Engine/i.test(engine.friendlyError({ status: 404 }))) throw new Error('404-Meldung falsch');
+    if (!Array.isArray(engine.installedModels())) throw new Error('installedModels falsch');
+    return true;
+  });
+
+  check('Engine-Installationsskript: Hilfe ohne Netzwerk', () => {
+    const res = runNode(['scripts/engine-install.js']);
+    const out = ((res.stdout || '') + (res.stderr || ''));
+    if (res.status === 0) throw new Error('Exit-Code 0 ohne Aufgabe');
+    if (!out.includes('--engine') || !out.includes('--model')) throw new Error('Hilfe unvollstaendig');
     return true;
   });
 

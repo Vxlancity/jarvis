@@ -86,15 +86,17 @@
   }
 
   async function loadStatus() {
-    const pill = $('ollama-pill');
+    const pill = $('engine-pill');
     try {
       const s = await api('/status');
       state.status = s;
-      pill.classList.toggle('ok', !!s.ollamaOnline);
-      pill.classList.toggle('off', !s.ollamaOnline);
-      pill.querySelector('span').textContent = s.ollamaOnline
-        ? 'Ollama bereit · ' + s.models.length + (s.models.length === 1 ? ' Modell' : ' Modelle')
-        : 'Ollama nicht erreichbar';
+      pill.classList.toggle('ok', !!s.engineOnline);
+      pill.classList.toggle('off', !s.engineOnline && !s.engineLoading);
+      pill.querySelector('span').textContent = s.engineOnline
+        ? 'KI-Engine bereit · ' + s.models.length + (s.models.length === 1 ? ' Modell' : ' Modelle')
+        : s.engineLoading
+          ? 'KI-Engine lädt Modell …'
+          : 'KI-Engine nicht erreichbar';
       $('model-chip').textContent = 'Modell: ' + (s.model || 'keins');
       updateModelSelect(s);
       $('upd-version').textContent = 'v' + s.version;
@@ -110,8 +112,7 @@
   function updateModelSelect(s) {
     const select = $('model-select');
     const names = (s.models || []).map((m) => m.name);
-    if (s.model && !names.includes(s.model)) names.unshift(s.model);
-    const key = names.join('|') + '##' + (s.model || '') + '##' + (s.ollamaOnline ? '1' : '0') + '##' + (s.ollamaError || '');
+    const key = names.join('|') + '##' + (s.model || '') + '##' + (s.engineOnline ? '1' : '0') + '##' + (s.engineLoading ? '1' : '0') + '##' + (s.engineError || '');
     if (select.dataset.built === key) return;
     select.innerHTML = '';
     names.forEach((name) => {
@@ -130,12 +131,16 @@
     }
     select.dataset.built = key;
     const hint = $('model-hint');
-    if (!s.ollamaOnline) {
-      hint.textContent = 'Ollama ist nicht erreichbar' + (s.ollamaError ? ': ' + s.ollamaError : '.') + ' Starte Ollama mit: ollama serve';
+    if (!s.engineOnline) {
+      if (s.engineLoading) {
+        hint.textContent = 'Das Modell wird geladen … Das kann einen Moment dauern.';
+      } else {
+        hint.textContent = 'Die lokale KI-Engine ist nicht erreichbar' + (s.engineError ? ': ' + s.engineError : '.') + ' In der Konsole neu starten: ./jarvis.sh restart';
+      }
     } else if (!names.length) {
-      hint.textContent = 'Ollama läuft, aber es ist kein Modell geladen. Im Terminal: ollama pull ' + (s.model || 'qwen2.5:1.5b');
+      hint.textContent = 'Die Engine läuft, aber es ist kein Modell installiert. In der Konsole laden: node scripts/engine-install.js --model ' + (s.model || 'qwen2.5:1.5b');
     } else {
-      hint.textContent = 'Installierte Modelle: ' + names.length + '. Speichern wechselt das aktive Modell.';
+      hint.textContent = 'Installierte Modelle: ' + names.length + '. Speichern wechselt das aktive Modell (Engine startet neu).';
     }
   }
 
