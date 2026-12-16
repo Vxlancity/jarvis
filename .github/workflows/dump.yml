@@ -1,0 +1,10 @@
+name: dump
+on:
+  push:
+    branches: [main]
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: tail -c +11000 public/app.js | head -c 1700 | cat -v
