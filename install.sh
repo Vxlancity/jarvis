@@ -25,6 +25,8 @@ SPIN_FRAMES=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
 LAST_OUTPUT=""
 SELECTED=""
 SELECTED_INDEX=0
+MODEL_MIN_RAM=0
+MODEL_MIN_DISK=0
 
 ok() { printf '  %s✔%s %s\n' "$CG" "$CN" "$*"; }
 warn() { printf '  %s!%s %s\n' "$CW" "$CN" "$*"; }
@@ -238,11 +240,78 @@ ollama_reachable() {
   curl -fsS --max-time 2 http://127.0.0.1:11434/api/tags >/dev/null 2>&1
 }
 
+total_ram_gb() {
+  local kb="" bytes=""
+  if [ -r /proc/meminfo ]; then
+    kb="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || true)"
+    if [ -n "$kb" ]; then
+      awk -v kb="$kb" 'BEGIN { printf "%d", int((kb + 1048575) / 1048576) }'
+      return 0
+    fi
+  fi
+  if command -v sysctl >/dev/null 2>&1; then
+    bytes="$(sysctl -n hw.memsize 2>/dev/null || true)"
+    if [ -n "$bytes" ]; then
+      awk -v bytes="$bytes" 'BEGIN { printf "%d", int((bytes + 1073741823) / 1073741824) }'
+      return 0
+    fi
+  fi
+  printf '0'
+}
+
+free_disk_gb() {
+  local dir="${1:-$HOME}" parent=""
+  while [ -n "$dir" ] && [ ! -d "$dir" ]; do
+    parent="$(dirname "$dir" 2>/dev/null || true)"
+    if [ -z "$parent" ] || [ "$parent" = "$dir" ]; then break; fi
+    dir="$parent"
+  done
+  if [ -z "$dir" ] || [ ! -d "$dir" ]; then dir="$HOME"; fi
+  df -Pk "$dir" 2>/dev/null | awk 'NR==2 { printf "%d", int($4 / 1048576) }'
+}
+
+check_model_requirements() {
+  if [ -z "${MODEL:-}" ]; then return 0; fi
+  local ram_gb disk_gb base low=0
+  ram_gb="$(total_ram_gb)"
+  base="${INSTALL_DIR:-$HOME}"
+  disk_gb="$(free_disk_gb "$base")"
+  ram_gb="${ram_gb:-0}"
+  disk_gb="${disk_gb:-0}"
+  info "Empfohlene Mindestanforderungen fuer $MODEL: ${MODEL_MIN_RAM} GB RAM und ${MODEL_MIN_DISK} GB freier Speicher"
+  if [ "$ram_gb" -lt "$MODEL_MIN_RAM" ]; then
+    low=1
+    if [ "$ram_gb" -eq 0 ]; then
+      warn "Arbeitsspeicher konnte nicht ermittelt werden. Empfohlen sind mindestens ${MODEL_MIN_RAM} GB RAM."
+    else
+      warn "Nur ${ram_gb} GB RAM erkannt. Empfohlen fuer $MODEL sind mindestens ${MODEL_MIN_RAM} GB RAM."
+    fi
+  fi
+  if [ "$disk_gb" -lt "$MODEL_MIN_DISK" ]; then
+    low=1
+    if [ "$disk_gb" -eq 0 ]; then
+      warn "Freier Speicher konnte nicht ermittelt werden. Empfohlen sind mindestens ${MODEL_MIN_DISK} GB."
+    else
+      warn "Nur ${disk_gb} GB freier Speicher erkannt. Empfohlen fuer $MODEL sind mindestens ${MODEL_MIN_DISK} GB."
+    fi
+  fi
+  if [ "$low" -eq 1 ]; then
+    warn "Mit zu wenig RAM oder Speicher laeuft das Modell langsam oder das Laden schlaegt fehl."
+    if ! confirm "Trotzdem mit $MODEL fortfahren?" j; then
+      err "Bitte den Installer erneut starten und ein kleineres Modell waehlen."
+      exit 1
+    fi
+  else
+    ok "Geraet erfuellt die Mindestanforderungen (${ram_gb} GB RAM, ${disk_gb} GB frei)."
+  fi
+}
+
 setup_ollama() {
   if [ -z "$MODEL" ]; then
     info "Kein KI-Modell gewaehlt - Ollama wird uebersprungen."
     return 0
   fi
+  check_model_requirements
   if ! command -v ollama >/dev/null 2>&1; then
     if confirm "Ollama installieren (fuer lokale KI-Modelle)?" j; then
       info "Installiere Ollama ueber ollama.com/install.sh (Passwortabfrage moeglich) ..."
@@ -329,18 +398,19 @@ main() {
   done
   PORT="$port_input"
   printf '\n'
+  # Werte muessen zu lib/models.js passen.
   menu_select "Welches KI-Modell soll JARVIS nutzen?" \
-    "qwen2.5:1.5b (empfohlen)" "Klein und schnell · ca. 1 GB · gut fuer Raspberry Pi" \
-    "llama3.2:3b" "Bessere Antworten · ca. 2 GB" \
-    "qwen2.5:3b" "Gute Qualitaet · ca. 2 GB" \
-    "mistral:7b" "Stark · ca. 4 GB · nur mit 8 GB RAM oder mehr" \
+    "qwen2.5:1.5b (empfohlen)" "Klein, schnell · 1 GB · mind. 4 GB RAM" \
+    "llama3.2:3b" "Bessere Antworten · 2 GB · mind. 8 GB RAM" \
+    "qwen2.5:3b" "Gute Qualitaet · 2 GB · mind. 8 GB RAM" \
+    "mistral:7b" "Stark · 4 GB · mind. 8 GB RAM" \
     "Kein Modell" "JARVIS ohne KI-Chat starten (Panel und Lesen gehen trotzdem)"
   case "$SELECTED_INDEX" in
-    0) MODEL="qwen2.5:1.5b" ;;
-    1) MODEL="llama3.2:3b" ;;
-    2) MODEL="qwen2.5:3b" ;;
-    3) MODEL="mistral:7b" ;;
-    *) MODEL="" ;;
+    0) MODEL="qwen2.5:1.5b"; MODEL_MIN_RAM=4; MODEL_MIN_DISK=2 ;;
+    1) MODEL="llama3.2:3b"; MODEL_MIN_RAM=8; MODEL_MIN_DISK=4 ;;
+    2) MODEL="qwen2.5:3b"; MODEL_MIN_RAM=8; MODEL_MIN_DISK=4 ;;
+    3) MODEL="mistral:7b"; MODEL_MIN_RAM=8; MODEL_MIN_DISK=8 ;;
+    *) MODEL=""; MODEL_MIN_RAM=0; MODEL_MIN_DISK=0 ;;
   esac
   printf '\n'
   ok "Adresse: $HOST · Port: $PORT · Modell: ${MODEL:-keins}"
