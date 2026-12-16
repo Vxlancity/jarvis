@@ -18,7 +18,7 @@ function runSelfCheck() {
 }
 
 function restartService() {
-  const res = spawnSync(path.join(ROOT, 'jarvis.sh'), ['restart'], { cwd: ROOT, encoding: 'utf8', timeout: 60000 });
+  const res = spawnSync('bash', [path.join(ROOT, 'jarvis.sh'), 'restart'], { cwd: ROOT, encoding: 'utf8', timeout: 60000 });
   const output = ((res.stdout || '') + (res.stderr || '')).trim();
   if (res.status !== 0) throw new Error(output || 'Neustart fehlgeschlagen.');
   return output;
