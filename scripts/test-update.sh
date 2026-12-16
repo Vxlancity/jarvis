@@ -12,13 +12,14 @@ NEXT="$TMP/next"
 
 mkdir -p "$TMP/data"
 git init --bare --quiet "$BARE"
+git -C "$BARE" symbolic-ref HEAD refs/heads/main
 git clone --quiet "$ROOT" "$WORK"
 cd "$WORK"
 git remote set-url origin "$BARE"
 git push --quiet origin HEAD:refs/heads/main
 
 # Simuliere ein neues Update auf origin/main
-git clone --quiet "$BARE" "$NEXT"
+git clone --quiet --branch main "$BARE" "$NEXT"
 cd "$NEXT"
 git config user.email "ci@example.test"
 git config user.name "CI"
@@ -29,7 +30,6 @@ git push --quiet origin HEAD:refs/heads/main
 
 # Update in der Installation ausfuehren (nicht interaktiv bestaetigt)
 cd "$WORK"
-git branch --show-current >/dev/null 2>&1 || true
 export JARVIS_DATA_DIR="$TMP/data"
 node update.js --yes --no-restart
 
