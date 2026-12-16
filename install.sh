@@ -16,6 +16,7 @@ if [ -t 1 ]; then
   CD=$'\033[2m'
   CB=$'\033[1m'
   CN=$'\033[0m'
+  trap 'printf "\033[?25h"' EXIT
 else
   C1=''; C2=''; CG=''; CW=''; CR=''; CD=''; CB=''; CN=''
 fi
@@ -211,8 +212,11 @@ fetch_code() {
     fi
     ask_token
     code_url="https://x-access-token:${TOKEN}@github.com/${REPO_SLUG}.git"
-    spin_run "Aktualisiere Installation mit GitHub-Token" git -C "$dir" pull --ff-only "$code_url" "$BRANCH"
-    return $?
+    if spin_run "Aktualisiere Installation mit GitHub-Token" git -C "$dir" pull --ff-only "$code_url" "$BRANCH"; then
+      save_token
+      return 0
+    fi
+    return 1
   fi
   if [ -d "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null || true)" ]; then
     err "Der Ordner $dir ist nicht leer und enthaelt keine JARVIS-Installation."
@@ -319,7 +323,7 @@ main() {
   printf '\n'
   local port_input=""
   port_input="$(ask_text "Port fuer das Web-Panel" "3001")"
-  while ! [[ "${port_input:-}" =~ ^[0-9]+$ ]] || [ "$port_input" -lt 1 ] || [ "$port_input" -gt 65535 ]; do
+  while ! [[ "${port_input:-}" =~ ^[0-9]{1,5}$ ]] || [ "$port_input" -lt 1 ] || [ "$port_input" -gt 65535 ]; do
     warn "Bitte eine Zahl zwischen 1 und 65535 eingeben."
     port_input="$(ask_text "Port fuer das Web-Panel" "3001")"
   done
@@ -406,5 +410,4 @@ main() {
   printf '  %sHinweis:%s Updates werden im Web-Panel angefordert und in der Konsole bestaetigt.\n' "$CD" "$CN"
   printf '  %sBeta 0.1 ist Read-Only: JARVIS liest nur und aendert nichts.%s\n\n' "$CD" "$CN"
 }
-
 main "$@"
