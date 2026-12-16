@@ -29,7 +29,7 @@ function check(name, fn) {
 
 const JS_FILES = [
   'server.js', 'update.js', 'scripts/check.js',
-  'lib/agent.js', 'lib/config.js', 'lib/ollama.js', 'lib/reader.js', 'lib/system.js',
+  'lib/agent.js', 'lib/config.js', 'lib/models.js', 'lib/ollama.js', 'lib/reader.js', 'lib/system.js',
   'lib/update-screen.js', 'lib/updater.js', 'lib/views.js', 'public/app.js'
 ];
 
@@ -244,6 +244,29 @@ async function main() {
     const html = views.panelPage({ version: '9.9.9-test' });
     if (!html.includes('9.9.9-test') || html.includes('__VERSION__')) throw new Error('Version nicht eingesetzt');
     if (!html.includes('/assets/app.js') || !html.includes('/assets/base.css') || !html.includes('/assets/style.css')) throw new Error('Assets fehlen');
+    return true;
+  });
+
+  check('Panel-HTML zeigt Modell-Mindestanforderungen', () => {
+    const views = require(path.join(ROOT, 'lib', 'views.js'));
+    const html = views.panelPage({ version: '9.9.9-test' });
+    if (!html.includes('Empfohlene Modelle')) throw new Error('Ueberschrift fehlt');
+    for (const name of ['qwen2.5:1.5b', 'llama3.2:3b', 'qwen2.5:3b', 'mistral:7b']) {
+      if (!html.includes(name)) throw new Error('Modell fehlt: ' + name);
+    }
+    if (!html.includes('mind. 4 GB RAM') || !html.includes('mind. 8 GB RAM')) throw new Error('Mindestanforderungen fehlen');
+    return true;
+  });
+
+  check('Modelle: empfohlene Mindestanforderungen', () => {
+    const models = require(path.join(ROOT, 'lib', 'models.js'));
+    if (!Array.isArray(models.MODELS) || models.MODELS.length !== 4) throw new Error('Modellliste unvollstaendig');
+    for (const m of models.MODELS) {
+      if (!m.name || !(m.minRamGb > 0) || !(m.minDiskGb > 0) || !(m.downloadGb > 0)) throw new Error('Werte fehlen: ' + m.name);
+    }
+    const recommended = models.MODELS.filter((m) => m.recommended).map((m) => m.name);
+    if (recommended.join(',') !== 'qwen2.5:1.5b') throw new Error('Empfehlung falsch: ' + recommended.join(','));
+    if (!models.findModel('llama3.2:3b') || models.findModel('gibt-es-nicht')) throw new Error('findModel falsch');
     return true;
   });
 

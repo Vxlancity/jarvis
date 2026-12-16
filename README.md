@@ -49,9 +49,9 @@ Der Installer fragt nach Adresse, Port und KI-Modell, lädt den Code, installier
 |:---:|---|
 | 1 | **Prüft die Voraussetzungen.** Node.js 18+ und Git. |
 | 2 | **Wählt den Installationsordner.** Standard `~/jarvis` oder das vorhandene Repo. |
-| 3 | **Fragt die Einstellungen ab** (Pfeiltasten oder Zahl, Enter bestätigt): Adresse (`127.0.0.1` nur lokal und empfohlen, oder `0.0.0.0` im LAN erreichbar), Port (Standard `3001`) und KI-Modell (`qwen2.5:1.5b` empfohlen für den Pi, `llama3.2:3b`, `qwen2.5:3b`, `mistral:7b` oder keins). |
+| 3 | **Fragt die Einstellungen ab** (Pfeiltasten oder Zahl, Enter bestätigt): Adresse (`127.0.0.1` nur lokal und empfohlen, oder `0.0.0.0` im LAN erreichbar), Port (Standard `3001`) und KI-Modell (`qwen2.5:1.5b` empfohlen für den Pi, `llama3.2:3b`, `qwen2.5:3b`, `mistral:7b` oder keins). Jede Modell-Option zeigt RAM-Bedarf und Download-Größe. |
 | 4 | **Lädt den Code.** Das Token wird nicht im Git-Remote gespeichert, sondern nur in `~/.config/jarvis/token` (Rechte 600), damit spätere Updates funktionieren. |
-| 5 | **Richtet das KI-Modell ein.** Installiert Ollama auf Wunsch über `ollama.com/install.sh` und lädt das gewählte Modell mit Fortschrittsanzeige. |
+| 5 | **Richtet das KI-Modell ein.** Prüft RAM und freien Speicher gegen die empfohlenen Mindestanforderungen (fragt nach, wenn es knapp wird), installiert Ollama auf Wunsch über `ollama.com/install.sh` und lädt das gewählte Modell mit Fortschrittsanzeige. |
 | 6 | **Prüft und startet.** Führt den Selbsttest aus, startet JARVIS und zeigt die Adresse des Web-Panels. |
 
 <details>
@@ -78,7 +78,7 @@ Standardadresse: `http://127.0.0.1:3001` (oder `http://<IP-des-Geräts>:3001`, w
 
 | Bereich | Inhalt |
 |---|---|
-| **Übersicht** | CPU, RAM, Speicherplatz, Uptime, Geräteinformationen, Modellwechsel, Liste der Fähigkeiten. |
+| **Übersicht** | CPU, RAM, Speicherplatz, Uptime, Geräteinformationen, Modellwechsel, empfohlene Modelle mit Mindestanforderungen, Liste der Fähigkeiten. |
 | **Chat** | Fragen an JARVIS. Er nutzt das aktive Ollama-Modell und die Werkzeuge `system_info`, `list_dir` und `read_file`. Die Antwort zeigt an, welche Werkzeuge benutzt wurden. |
 | **Dateien** | Ordner durchsuchen und Textdateien im Lesemodus öffnen (Brotkrumen-Navigation, Größe und Änderungsdatum). |
 | **Updates** | Version und Commit, „Nach Updates suchen“, „Update anfordern“ und der Update-Bildschirm. |
@@ -138,7 +138,17 @@ Nach Änderungen an `data/config.json` JARVIS neu starten: `./jarvis.sh restart`
 - Linux (getestet auf Raspberry Pi OS / Debian) oder macOS
 - Node.js 18 oder neuer, Git, curl, bash
 - Für den Chat: Ollama und ein Modell (der Installer hilft dabei)
-- Empfehlung für den Pi: `qwen2.5:1.5b`
+
+### Empfohlene Mindestanforderungen der KI-Modelle
+
+| Modell | Download | RAM | Freier Speicher | Hinweis |
+|---|---:|---:|---:|---|
+| `qwen2.5:1.5b` | ca. 1 GB | mind. 4 GB | mind. 2 GB | Empfohlen für den Pi |
+| `llama3.2:3b` | ca. 2 GB | mind. 8 GB | mind. 4 GB | Bessere Antworten |
+| `qwen2.5:3b` | ca. 2 GB | mind. 8 GB | mind. 4 GB | Gute Qualität |
+| `mistral:7b` | ca. 4 GB | mind. 8 GB | mind. 8 GB | Stark, braucht viel RAM |
+
+Das Panel zeigt diese Tabelle unter **Übersicht**. Der Installer prüft RAM und freien Speicher und fragt vor dem Laden des Modells nach, wenn das Gerät darunter liegt.
 
 ## 📁 Dateien
 
@@ -147,6 +157,7 @@ Nach Änderungen an `data/config.json` JARVIS neu starten: `./jarvis.sh restart`
 | `server.js` | HTTP-Server, Panel und API |
 | `update.js` | Update-Ablauf mit Bestätigung, Rollback und Neustart |
 | `lib/config.js` | Konfiguration laden und speichern |
+| `lib/models.js` | Empfohlene Modelle und ihre Mindestanforderungen |
 | `lib/system.js` | Systemdaten lesen (CPU, RAM, Speicher, Netzwerk) |
 | `lib/reader.js` | sicherer Lesezugriff auf Ordner und Dateien |
 | `lib/ollama.js` | Ollama-Client (Modelle, Chat) |
@@ -169,7 +180,7 @@ Nach Änderungen an `data/config.json` JARVIS neu starten: `./jarvis.sh restart`
 - **Ein Gerät.** JARVIS ist für einen lokalen Rechner oder Pi gedacht, nicht für mehrere Nutzer.
 - **Kein Login.** Das Panel gehört ins lokale Netz oder hinter einen eigenen Proxy.
 - **Ollama nötig.** Ohne laufendes Ollama und Modell gibt es keinen Chat; Systemdaten und Dateien gehen trotzdem.
-- **Modellqualität.** Kleine Modelle auf dem Pi sind langsam und machen Fehler. `qwen2.5:1.5b` ist ein Kompromiss, kein Ersatz für ein großes Modell.
+- **Modellqualität.** Kleine Modelle auf dem Pi sind langsam und machen Fehler. Die Mindestanforderungen sind Empfehlungen. `qwen2.5:1.5b` ist ein Kompromiss, kein Ersatz für ein großes Modell.
 
 ## 🧯 Fehlerbehebung
 
@@ -177,13 +188,14 @@ Nach Änderungen an `data/config.json` JARVIS neu starten: `./jarvis.sh restart`
 |---|---|
 | Port belegt | Anderen Port in `data/config.json` setzen und `./jarvis.sh restart`. |
 | Ollama nicht erreichbar | `ollama serve` starten oder im Panel ein Modell laden (`ollama pull qwen2.5:1.5b`). |
+| Modell zu langsam oder startet nicht | RAM und freien Speicher prüfen (siehe Voraussetzungen). Im Panel ein kleineres Modell wählen oder den Installer mit `qwen2.5:1.5b` ausführen. |
 | Update-Prüfung schlägt fehl | Token prüfen (`~/.config/jarvis/token`) oder `./jarvis.sh update` direkt in einem Terminal ausführen. `git remote -v` darf kein Token enthalten. |
 | Panel von außen nicht erreichbar | Installer erneut ausführen und „Im Netzwerk“ wählen oder `host` auf `0.0.0.0` setzen. |
 | Sonst etwas | `./jarvis.sh logs` oder `logs/jarvis.log`. |
 
 ## ✅ Getestet
 
-- GitHub Actions (Node 20): 43 Selbsttests grün, End-to-End-Update-Test mit lokalem Bare-Repo grün, Syntaxprüfung für `install.sh`, `jarvis.sh`, `start.sh`, `./jarvis.sh help`, `./jarvis.sh status` und die Update-Screen-Ausgabe.
+- GitHub Actions (Node 20): 47 Selbsttests grün, End-to-End-Update-Test mit lokalem Bare-Repo grün, Syntaxprüfung für `install.sh`, `jarvis.sh`, `start.sh`, `./jarvis.sh help`, `./jarvis.sh status` und die Update-Screen-Ausgabe.
 - Ein kompletter Lauf auf einem frischen Pi und das Panel im Browser wurden noch nicht geprüft. Feedback hilft.
 
 <details>
