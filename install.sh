@@ -5,7 +5,6 @@ set -uo pipefail
 REPO_SLUG="${JARVIS_REPO:-Vxlancity/jarvis}"
 BRANCH="${JARVIS_BRANCH:-main}"
 JARVIS_VERSION="0.1.0-beta.1"
-TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-${JARVIS_GH_TOKEN:-}}}"
 
 if [ -t 1 ]; then
   C1=$'\033[38;5;45m'
@@ -88,7 +87,7 @@ spin_run() {
   else
     printf '  %s✖%s %s\n' "$CR" "$CN" "$label"
     if [ -s "$tmp" ]; then
-      tail -n 12 "$tmp" | sed -E 's/x-access-token:[^@[:space:]]*@/x-access-token:***@/g' | sed 's/^/      /' >&2
+      tail -n 12 "$tmp" | sed 's/^/      /' >&2
     fi
   fi
   LAST_OUTPUT="$(cat "$tmp" 2>/dev/null || true)"
@@ -185,59 +184,22 @@ show_progress() {
   printf '  %s%s%s  %s%3s%%%s  %s%s%s\n' "$C2" "$bar" "$CN" "$CB" "$percent" "$CN" "$CD" "$label" "$CN"
 }
 
-ask_token() {
-  if [ -n "${TOKEN:-}" ]; then return 0; fi
-  if [ -s "$HOME/.config/jarvis/token" ]; then TOKEN="$(cat "$HOME/.config/jarvis/token")"; return 0; fi
-  if [ ! -t 0 ]; then
-    err "GitHub-Token fehlt fuer $REPO_SLUG."
-    exit 1
-  fi
-  printf '  %sGitHub-Token fuer %s (Eingabe unsichtbar):%s ' "$CB" "$REPO_SLUG" "$CN" >&2
-  IFS= read -rs TOKEN || true
-  printf '\n' >&2
-  if [ -z "${TOKEN:-}" ]; then
-    err "Ohne Token kann $REPO_SLUG nicht geladen werden."
-    exit 1
-  fi
-}
-
-save_token() {
-  if [ -z "${TOKEN:-}" ]; then return 0; fi
-  mkdir -p "$HOME/.config/jarvis" 2>/dev/null || true
-  printf '%s\n' "$TOKEN" > "$HOME/.config/jarvis/token" 2>/dev/null || true
-  chmod 600 "$HOME/.config/jarvis/token" 2>/dev/null || true
-}
-
 fetch_code() {
-  local dir="$1" code_url
+  local dir="$1"
   if [ -d "$dir/.git" ]; then
-    if spin_run "Aktualisiere vorhandene Installation (git pull)" env GIT_TERMINAL_PROMPT=0 git -C "$dir" pull --ff-only origin "$BRANCH"; then
-      return 0
-    fi
-    ask_token
-    code_url="https://x-access-token:${TOKEN}@github.com/${REPO_SLUG}.git"
-    if spin_run "Aktualisiere Installation mit GitHub-Token" git -C "$dir" pull --ff-only "$code_url" "$BRANCH"; then
-      save_token
-      return 0
-    fi
-    return 1
+    spin_run "Aktualisiere vorhandene Installation (git pull)" env GIT_TERMINAL_PROMPT=0 git -C "$dir" pull --ff-only origin "$BRANCH"
+    return $?
   fi
   if [ -d "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null || true)" ]; then
     err "Der Ordner $dir ist nicht leer und enthaelt keine JARVIS-Installation."
     return 1
   fi
   mkdir -p "$(dirname "$dir")" 2>/dev/null || true
-  if spin_run "Lade JARVIS von GitHub ($REPO_SLUG)" git clone --quiet --branch "$BRANCH" "https://github.com/${REPO_SLUG}.git" "$dir"; then
+  spin_run "Lade JARVIS von GitHub ($REPO_SLUG)" git clone --quiet --branch "$BRANCH" "https://github.com/${REPO_SLUG}.git" "$dir"
+  if [ $? -eq 0 ]; then
     return 0
   fi
   rm -rf "$dir" 2>/dev/null || true
-  ask_token
-  code_url="https://x-access-token:${TOKEN}@github.com/${REPO_SLUG}.git"
-  if spin_run "Lade JARVIS mit GitHub-Token ($REPO_SLUG)" git clone --quiet --branch "$BRANCH" "$code_url" "$dir"; then
-    git -C "$dir" remote set-url origin "https://github.com/${REPO_SLUG}.git" 2>/dev/null || true
-    save_token
-    return 0
-  fi
   return 1
 }
 
