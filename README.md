@@ -1,15 +1,15 @@
 # JARVIS
 
-JARVIS ist ein lokaler KI-Assistent für Linux und macOS (getestet auf Raspberry Pi OS und Debian). **Beta 0.1 arbeitet ausschließlich lesend:** JARVIS liest Systemdaten, Ordner und Dateien und beantwortet Fragen über eine eigene lokale Engine auf Basis von llama.cpp. Es werden keine Dateien geändert und keine Befehle ausgeführt.
+JARVIS is a local AI assistant for Linux and macOS. It is tested on Raspberry Pi OS and Debian. **Beta 0.1 is read-only:** JARVIS reads system data, folders and files, and answers questions through its own local engine based on llama.cpp. It does not change files and does not run commands.
 
-Das Repository ist öffentlich.
+The repository is public.
 
-## Voraussetzungen
+## Requirements
 
-- Linux oder macOS, 64-Bit (empfohlen: Raspberry Pi OS)
-- Node.js 18 oder neuer
-- Für Updates: Git
-- Für die Engine: 64-Bit-System; Modell-Mindestanforderungen siehe Tabelle
+- Linux or macOS, 64-bit (recommended: Raspberry Pi OS)
+- Node.js 18 or newer
+- For updates: Git
+- For the engine: a 64-bit system; model requirements are listed in the table below
 
 ## Installation
 
@@ -17,69 +17,70 @@ Das Repository ist öffentlich.
 bash <(curl -fsSL https://raw.githubusercontent.com/Vxlancity/jarvis/main/install.sh)
 ```
 
-Der Installer:
+Do not run the installer with `sudo`. It asks for `sudo` itself when it needs to install packages.
 
-- installiert fehlende Pakete (Node.js, Git, curl, tar) automatisch per `sudo`/`apt` (macOS: Homebrew, sofern vorhanden),
-- fragt Adresse, Port und KI-Modell ab,
-- lädt llama.cpp nach `vendor/llama/` und das GGUF-Modell nach `models/`,
-- prüft die Installation und startet JARVIS.
+The installer:
 
+- installs missing packages (Node.js, Git, curl, tar) automatically with `sudo`/`apt` (on macOS: Homebrew, if available),
+- asks for address, port and AI model,
+- downloads llama.cpp to `vendor/llama/` and the GGUF model to `models/`,
+- checks the installation and starts JARVIS.
 
-## Funktionen in Beta 0.1
+## Features in Beta 0.1
 
-- Web-Panel mit Übersicht, Chat, Dateiansicht (nur lesen) und Updates.
-- Systemdaten, Ordner und Textdateien lesen (maximal 128 KB; geschützte Dateien wie `.ssh` und `.env` sind gesperrt).
-- Chat über die lokale Engine mit den Werkzeugen `system_info`, `list_dir` und `read_file`.
-- Updates über Git mit Bestätigung in der Konsole (`./jarvis.sh update`).
+- Web panel with overview, chat, file view (read-only) and updates.
+- Reads system data, folders and text files (maximum 128 KB; protected files such as `.ssh` and `.env` are blocked).
+- Chat through the local engine with the tools `system_info`, `list_dir` and `read_file`.
+- Updates through Git with confirmation in the console (`./jarvis.sh update`).
 
-## Befehle
+## Commands
 
 ```bash
 cd ~/jarvis
-./jarvis.sh start      # starten
-./jarvis.sh stop       # stoppen
-./jarvis.sh restart    # neu starten
-./jarvis.sh status     # Status anzeigen
-./jarvis.sh logs       # Logs anzeigen
-./jarvis.sh update     # Update-Bildschirm
-node scripts/check.js  # Selbsttest
+./jarvis.sh start      # start
+./jarvis.sh stop       # stop
+./jarvis.sh restart    # restart
+./jarvis.sh status     # show status
+./jarvis.sh logs       # show logs
+./jarvis.sh update     # update screen
+node scripts/check.js  # self-test
 
-node scripts/engine-install.js --engine               # llama.cpp-Binary laden
-node scripts/engine-install.js --model qwen2.5:1.5b   # Modell laden
+node scripts/engine-install.js --engine               # download llama.cpp binary
+node scripts/engine-install.js --model qwen2.5:1.5b   # download model
 ```
 
-## Konfiguration
+## Configuration
 
 In `data/config.json`:
 
-| Feld | Standard | Bedeutung |
+| Field | Default | Meaning |
 |---|---|---|
-| `host` | `127.0.0.1` | Adresse des Web-Panels (`0.0.0.0` = LAN) |
-| `port` | `3001` | Port des Web-Panels |
-| `model` | `qwen2.5:1.5b` | aktives Modell (leer = kein Chat) |
-| `enginePort` | `11435` | Port der lokalen KI-Engine |
-| `readRoots` | `[~]` | erlaubte Ordner |
+| `host` | `127.0.0.1` | web panel address (`0.0.0.0` = LAN) |
+| `port` | `3001` | web panel port |
+| `model` | `qwen2.5:1.5b` | active model (empty = no chat) |
+| `enginePort` | `11435` | port of the local AI engine |
+| `readRoots` | `[~]` | allowed folders |
 
-Nach Änderungen: `./jarvis.sh restart`.
+After changes: `./jarvis.sh restart`.
 
-## Modelle
+## Models
 
-| Modell | Download | RAM | Freier Speicher |
+| Model | Download | RAM | Free disk space |
 |---|---:|---:|---:|
-| `qwen2.5:1.5b` (empfohlen) | ca. 1 GB | mind. 4 GB | mind. 2 GB |
-| `llama3.2:3b` | ca. 2 GB | mind. 8 GB | mind. 4 GB |
-| `qwen2.5:3b` | ca. 2 GB | mind. 8 GB | mind. 4 GB |
-| `mistral:7b` | ca. 4 GB | mind. 8 GB | mind. 8 GB |
+| `qwen2.5:1.5b` (recommended) | about 1 GB | at least 4 GB | at least 2 GB |
+| `llama3.2:3b` | about 2 GB | at least 8 GB | at least 4 GB |
+| `qwen2.5:3b` | about 2 GB | at least 8 GB | at least 4 GB |
+| `mistral:7b` | about 4 GB | at least 8 GB | at least 8 GB |
 
-Die Modelle sind GGUF-Dateien (Q4_K_M). Die Engine benötigt Linux oder macOS in 64-Bit. Ohne Engine und Modell bleiben Panel und Dateiansicht verfügbar.
+The models are GGUF files (Q4_K_M). The engine needs Linux or macOS in 64-bit. Without engine and model, the panel and the file view remain available.
 
-## Hinweise
+## Notes
 
-- Keine Fremdpakete im Node-Code (nur Node.js 18+).
-- Antworten werden lokal erzeugt. Es werden keine Daten an Cloud-Dienste gesendet.
-- Logs: `logs/jarvis.log` und `logs/engine.log`.
-- Updates benötigen eine Git-Installation. Änderungen stehen in `CHANGELOG.md`.
+- No third-party packages in the Node code (Node.js 18+ only).
+- Answers are generated locally. No data is sent to cloud services.
+- Logs: `logs/jarvis.log` and `logs/engine.log`.
+- Updates need a Git installation. Changes are listed in `CHANGELOG.md`.
 
-## Lizenz
+## License
 
-Code: **JARVIS-Lizenz 1.0** (siehe [LICENSE](LICENSE)). Nur Vxlancity und schriftlich benannte Personen dürfen am Projekt arbeiten. Pull Requests sind erlaubt; keine eigenen Änderungen und keine Vermarktung. llama.cpp (MIT) und die Modelle haben eigene Lizenzen.
+Code: **JARVIS License 1.0** (see [LICENSE](LICENSE)). Only Vxlancity and persons named in writing may work on the project. Pull requests are allowed; no own changes and no marketing. llama.cpp (MIT) and the models have their own licenses.
