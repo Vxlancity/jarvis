@@ -2,7 +2,7 @@
 
 JARVIS ist ein lokaler KI-Assistent für Linux und macOS (getestet auf Raspberry Pi OS und Debian). **Beta 0.1 arbeitet ausschließlich lesend:** JARVIS liest Systemdaten, Ordner und Dateien und beantwortet Fragen über eine eigene lokale Engine auf Basis von llama.cpp. Es werden keine Dateien geändert und keine Befehle ausgeführt.
 
-Das Repository ist privat. Für Installation und Updates ist ein GitHub-Token mit Lesezugriff auf `Vxlancity/jarvis` erforderlich.
+Das Repository ist öffentlich.
 
 ## Voraussetzungen
 
@@ -14,7 +14,7 @@ Das Repository ist privat. Für Installation und Updates ist ein GitHub-Token mi
 ## Installation
 
 ```bash
-GH_TOKEN=<token> bash -c 'bash <(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw" https://api.github.com/repos/Vxlancity/jarvis/contents/install.sh)'
+bash <(curl -fsSL https://raw.githubusercontent.com/Vxlancity/jarvis/main/install.sh)
 ```
 
 Der Installer:
@@ -24,7 +24,6 @@ Der Installer:
 - lädt llama.cpp nach `vendor/llama/` und das GGUF-Modell nach `models/`,
 - prüft die Installation und startet JARVIS.
 
-Das Token wird in `~/.config/jarvis/token` gespeichert (Rechte 600).
 
 ## Funktionen in Beta 0.1
 

@@ -189,14 +189,14 @@ ask_token() {
   if [ -n "${TOKEN:-}" ]; then return 0; fi
   if [ -s "$HOME/.config/jarvis/token" ]; then TOKEN="$(cat "$HOME/.config/jarvis/token")"; return 0; fi
   if [ ! -t 0 ]; then
-    err "GitHub-Token fehlt fuer das private Repo $REPO_SLUG."
+    err "GitHub-Token fehlt fuer $REPO_SLUG."
     exit 1
   fi
-  printf '  %sGitHub-Token fuer das private Repo %s (Eingabe unsichtbar):%s ' "$CB" "$REPO_SLUG" "$CN" >&2
+  printf '  %sGitHub-Token fuer %s (Eingabe unsichtbar):%s ' "$CB" "$REPO_SLUG" "$CN" >&2
   IFS= read -rs TOKEN || true
   printf '\n' >&2
   if [ -z "${TOKEN:-}" ]; then
-    err "Ohne Token kann das private Repo nicht geladen werden."
+    err "Ohne Token kann $REPO_SLUG nicht geladen werden."
     exit 1
   fi
 }
@@ -226,11 +226,14 @@ fetch_code() {
     err "Der Ordner $dir ist nicht leer und enthaelt keine JARVIS-Installation."
     return 1
   fi
+  mkdir -p "$(dirname "$dir")" 2>/dev/null || true
+  if spin_run "Lade JARVIS von GitHub ($REPO_SLUG)" git clone --quiet --branch "$BRANCH" "https://github.com/${REPO_SLUG}.git" "$dir"; then
+    return 0
+  fi
+  rm -rf "$dir" 2>/dev/null || true
   ask_token
   code_url="https://x-access-token:${TOKEN}@github.com/${REPO_SLUG}.git"
-  mkdir -p "$(dirname "$dir")" 2>/dev/null || true
-  spin_run "Lade JARVIS von GitHub ($REPO_SLUG)" git clone --quiet --branch "$BRANCH" "$code_url" "$dir"
-  if [ $? -eq 0 ]; then
+  if spin_run "Lade JARVIS mit GitHub-Token ($REPO_SLUG)" git clone --quiet --branch "$BRANCH" "$code_url" "$dir"; then
     git -C "$dir" remote set-url origin "https://github.com/${REPO_SLUG}.git" 2>/dev/null || true
     save_token
     return 0
@@ -536,7 +539,7 @@ main() {
   rule
   info "Schritt 4/6 · Code laden"
   if ! fetch_code "$INSTALL_DIR"; then
-    err "JARVIS konnte nicht geladen werden. Bitte Token und Internetverbindung pruefen."
+    err "JARVIS konnte nicht geladen werden. Bitte Internetverbindung pruefen."
     exit 1
   fi
   cd "$INSTALL_DIR" || { err "Ordner $INSTALL_DIR nicht gefunden."; exit 1; }
