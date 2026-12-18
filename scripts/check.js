@@ -93,6 +93,8 @@ function testReader() {
 
 async function httpSmoke() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-http-'));
+  // Kein Modell setzen, damit der Test keine echte Engine startet (auch auf installierten Systemen).
+  fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ model: '' }), 'utf8');
   const port = await freePort();
   const enginePort = await freePort();
   const child = spawn(process.execPath, ['server.js'], {
@@ -102,8 +104,7 @@ async function httpSmoke() {
       JARVIS_DATA_DIR: tmp,
       JARVIS_HOST: '127.0.0.1',
       JARVIS_PORT: String(port),
-      JARVIS_ENGINE_PORT: String(enginePort),
-      JARVIS_MODEL: 'qwen2.5:1.5b'
+      JARVIS_ENGINE_PORT: String(enginePort)
     },
     stdio: ['ignore', 'pipe', 'pipe']
   });
