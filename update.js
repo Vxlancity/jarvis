@@ -41,7 +41,7 @@ async function main() {
 
   if (process.stdout.isTTY) ui.clear();
   ui.banner();
-  console.log('  ' + ui.C.dim + 'Update-Screen · v' + VERSION + ' · Read-Only Beta' + ui.C.reset);
+  console.log('  ' + ui.C.dim + 'Update-Screen · v' + VERSION + ' · Actions Beta' + ui.C.reset);
   console.log('');
 
   if (!updater.hasGit()) {

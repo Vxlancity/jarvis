@@ -1,8 +1,8 @@
 {
   "name": "jarvis",
-  "version": "0.1.0-beta.1",
+  "version": "0.2.0-beta.1",
   "private": true,
-  "description": "JARVIS - lokaler KI-Assistent (Beta 0.1, Read-Only) mit Web-Panel, Installer und Update-Screen",
+  "description": "JARVIS - local AI assistant (Beta 0.2, confirmed actions, voice, desktop app) with web panel, installer and update screen",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

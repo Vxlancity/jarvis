@@ -148,6 +148,7 @@ usage() {
   printf '  %s./jarvis.sh restart%s    startet JARVIS neu\n' "$CB" "$CN"
   printf '  %s./jarvis.sh status%s     zeigt den Status\n' "$CB" "$CN"
   printf '  %s./jarvis.sh logs%s       zeigt die Live-Logs\n' "$CB" "$CN"
+  printf '  %s./jarvis.sh desktop%s    installiert die Desktop-Verknuepfung und oeffnet das App-Fenster\n' "$CB" "$CN"
   printf '  %s./jarvis.sh update%s     Update-Screen in der Konsole (Bestaetigung noetig)\n\n' "$CB" "$CN"
   printf '  Web-Panel: %shttp://127.0.0.1:%s%s\n\n' "$C1" "$(get_port)" "$CN"
   printf '  %sTipp: Update ohne Rueckfrage: ./jarvis.sh update --yes%s\n\n' "$CD" "$CN"
@@ -159,6 +160,7 @@ case "${1:-help}" in
   restart) restart ;;
   status) status ;;
   logs) logs ;;
+  desktop) "$NODE_BIN" "$DIR/scripts/desktop-install.js" ;;
   update) shift; update_cmd "$@" ;;
   help|-h|--help) usage ;;
   *) err "Unbekannter Befehl: $1"; usage; exit 1 ;;

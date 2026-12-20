@@ -4,7 +4,7 @@ set -uo pipefail
 
 REPO_SLUG="${JARVIS_REPO:-Vxlancity/jarvis}"
 BRANCH="${JARVIS_BRANCH:-main}"
-JARVIS_VERSION="0.1.0-beta.1"
+JARVIS_VERSION="0.2.0-beta.1"
 
 if [ -t 1 ]; then
   C1=$'\033[38;5;45m'
@@ -43,7 +43,7 @@ banner() {
   printf '   %s%s█   █ █   █ █  █   █ █   █      █%s\n' "$C2" "$CB" "$CN"
   printf '   %s%s ███  █   █ █   █   █   ███ ████ %s\n' "$C2" "$CB" "$CN"
   printf '\n'
-  printf '   %sJARVIS · lokaler KI-Assistent · Beta %s · Read-Only%s\n' "$CD" "$JARVIS_VERSION" "$CN"
+  printf '   %sJARVIS · lokaler KI-Assistent · Beta %s · Actions%s\n' "$CD" "$JARVIS_VERSION" "$CN"
   printf '   %sInstaller: automatische Einrichtung, Web-Panel, Update-Screen%s\n\n' "$CD" "$CN"
 }
 
@@ -207,6 +207,16 @@ have_cmd() {
   command -v "$1" >/dev/null 2>&1
 }
 
+have_libgomp() {
+  if command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -q 'libgomp\.so\.1'; then
+    return 0
+  fi
+  if command -v dpkg >/dev/null 2>&1 && dpkg -s libgomp1 >/dev/null 2>&1; then
+    return 0
+  fi
+  return 1
+}
+
 as_root() {
   if [ "$(id -u)" -eq 0 ]; then
     "$@"
@@ -320,10 +330,46 @@ setup_engine() {
     return 0
   fi
   check_model_requirements
-  if spin_run "Lade eigene KI-Engine (llama.cpp)" node scripts/engine-install.js --engine; then
-    ok "Eigene KI-Engine ist bereit."
+  local engine_bin="$INSTALL_DIR/vendor/llama/llama-server"
+  local -a engine_check=(env)
+  if [ "$(uname -s 2>/dev/null || true)" = "Darwin" ]; then
+    engine_check+=("DYLD_LIBRARY_PATH=$INSTALL_DIR/vendor/llama${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}")
   else
-    warn "KI-Engine konnte nicht geladen werden. Spaeter im Terminal: node scripts/engine-install.js --engine"
+    engine_check+=("LD_LIBRARY_PATH=$INSTALL_DIR/vendor/llama${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}")
+  fi
+  engine_check+=("$engine_bin" --version)
+  local engine_ok=0
+  if [ -x "$engine_bin" ] && spin_run "Pruefe KI-Engine (llama-server)" "${engine_check[@]}"; then
+    ok "Eigene KI-Engine ist bereit."
+    engine_ok=1
+  elif spin_run "Lade eigene KI-Engine (llama.cpp)" node scripts/engine-install.js --engine; then
+    ok "Eigene KI-Engine ist bereit."
+    if spin_run "Pruefe KI-Engine (llama-server)" "${engine_check[@]}"; then
+      ok "KI-Engine startet."
+      engine_ok=1
+    fi
+  else
+    warn "KI-Engine konnte nicht geladen werden. Fehlt vielleicht libgomp1?"
+  fi
+  if [ "$engine_ok" -eq 0 ]; then
+    if [ "$(uname -s 2>/dev/null || true)" = "Linux" ] && have_cmd apt-get; then
+      warn "Installiere libgomp1 und versuche die KI-Engine erneut ..."
+      if prepare_sudo && spin_run "Installiere libgomp1" apt_install libgomp1; then
+        if [ ! -x "$engine_bin" ] && spin_run "Lade eigene KI-Engine (llama.cpp)" node scripts/engine-install.js --engine; then
+          ok "Eigene KI-Engine ist bereit."
+        fi
+        if [ -x "$engine_bin" ] && spin_run "Pruefe KI-Engine (llama-server)" "${engine_check[@]}"; then
+          ok "KI-Engine startet."
+          engine_ok=1
+        else
+          warn "KI-Engine startet weiterhin nicht. Details: cd $INSTALL_DIR && node scripts/check.js"
+        fi
+      else
+        warn "libgomp1 konnte nicht installiert werden."
+      fi
+    else
+      warn "Bitte libgomp installieren (Debian/Ubuntu: sudo apt install libgomp1)."
+    fi
   fi
   if spin_run "Lade KI-Modell $MODEL (kann einige Minuten dauern)" node scripts/engine-install.js --model "$MODEL"; then
     ok "Modell $MODEL ist bereit."
@@ -335,7 +381,7 @@ setup_engine() {
 main() {
   banner
   printf '  %sWillkommen beim JARVIS Installer.%s\n' "$CD" "$CN"
-  type_line "In wenigen Schritten wird JARVIS Beta 0.1 im Read-Only-Modus installiert und gestartet."
+  type_line "In wenigen Schritten wird JARVIS Beta 0.2 mit Sprache und bestätigten Aktionen installiert und gestartet."
   type_line "Adresse, Port und KI-Modell werden abgefragt. Fehlende Pakete, Engine und Modell werden automatisch installiert."
   printf '\n'
   rule
@@ -347,6 +393,7 @@ main() {
     for pkg in git curl tar; do
       if ! have_cmd "$pkg"; then missing+=("$pkg"); fi
     done
+    if ! have_libgomp; then missing+=("libgomp1"); fi
     node_ok=0
     if have_cmd node; then
       major="$(node -p "process.versions.node.split('.')[0]" 2>/dev/null || echo 0)"
@@ -536,6 +583,13 @@ main() {
     err "JARVIS konnte nicht gestartet werden. Log: $INSTALL_DIR/logs/jarvis.log"
     exit 1
   fi
+  if [ "$(uname -s 2>/dev/null || true)" = "Linux" ]; then
+    if spin_run "Installiere Desktop-Verknuepfung" node scripts/desktop-install.js --install; then
+      ok "Desktop-App ist im Menue verfuegbar (Befehl: ./jarvis.sh desktop)."
+    else
+      warn "Desktop-Verknuepfung konnte nicht installiert werden. Spaeter: ./jarvis.sh desktop"
+    fi
+  fi
   show_progress "Fertig" 100
   printf '\n'
   rule
@@ -557,10 +611,11 @@ main() {
   printf '    cd %s\n' "$INSTALL_DIR"
   printf '    ./jarvis.sh status      Status anzeigen\n'
   printf '    ./jarvis.sh logs        Logs ansehen\n'
+  printf '    ./jarvis.sh desktop     JARVIS als Desktop-App-Fenster oeffnen\n'
   printf '    ./jarvis.sh update      Update-Screen in der Konsole (Bestaetigung mit J)\n'
   printf '    ./jarvis.sh stop        JARVIS stoppen\n'
   printf '\n'
   printf '  %sHinweis:%s Updates werden im Web-Panel angefordert und in der Konsole bestaetigt.\n' "$CD" "$CN"
-  printf '  %sBeta 0.1 ist Read-Only: JARVIS liest nur und aendert nichts.%s\n\n' "$CD" "$CN"
+  printf '  %sBeta 0.2: JARVIS liest und antwortet. Dateien schreiben und Befehle ausfuehren nur nach Bestaetigung im Panel.%s\n\n' "$CD" "$CN"
 }
 main "$@"

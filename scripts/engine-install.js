@@ -130,11 +130,34 @@ function findFile(dir, name) {
   return null;
 }
 
+function verifyBinary(bin) {
+  const libKey = process.platform === 'darwin' ? 'DYLD_LIBRARY_PATH' : 'LD_LIBRARY_PATH';
+  const env = { ...process.env };
+  env[libKey] = VENDOR_DIR + (env[libKey] ? path.delimiter + env[libKey] : '');
+  const res = spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: 10000, cwd: VENDOR_DIR, env });
+  const output = (((res.stdout || '') + (res.stderr || '')).trim().split('\n')[0]) || (res.error ? res.error.message : '');
+  return { ok: res.status === 0, output };
+}
+
+function engineStartHint(output) {
+  if (/libgomp/i.test(output)) return ' Es fehlt libgomp.so.1. Auf Debian/Ubuntu: sudo apt install libgomp1';
+  if (/error while loading shared libraries/i.test(output)) return ' Eine Systembibliothek fehlt.';
+  return '';
+}
+
 async function installEngine(force) {
   const bin = path.join(VENDOR_DIR, process.platform === 'win32' ? 'llama-server.exe' : 'llama-server');
   if (fs.existsSync(bin) && !force) {
-    console.log('llama.cpp ist bereits installiert: ' + bin);
-    return;
+    const existing = verifyBinary(bin);
+    if (existing.ok) {
+      console.log('llama.cpp ist bereits installiert: ' + bin);
+      return;
+    }
+    const hint = engineStartHint(existing.output);
+    if (hint) {
+      throw new Error('llama-server startet nicht: ' + (existing.output || 'unbekannter Fehler') + '.' + hint);
+    }
+    console.log('Vorhandene Engine startet nicht (' + (existing.output || 'unbekannter Fehler') + '). Lade sie neu ...');
   }
   const plat = platformKey();
   if (!plat) {
@@ -170,8 +193,12 @@ async function installEngine(force) {
   if (found !== bin) {
     try { fs.cpSync(path.dirname(found), VENDOR_DIR, { recursive: true, force: true }); } catch { /* ignorieren, Pfad wird unten geprueft */ }
   }
-  if (!fs.existsSync(bin)) throw new Error('llama-server konnte nicht nach ' + VENDOR_DIR + ' kopiert werden.');
+    if (!fs.existsSync(bin)) throw new Error('llama-server konnte nicht nach ' + VENDOR_DIR + ' kopiert werden.');
   fs.chmodSync(bin, 0o755);
+  const check = verifyBinary(bin);
+  if (!check.ok) {
+    throw new Error('llama-server startet nicht: ' + (check.output || 'unbekannter Fehler') + '.' + engineStartHint(check.output));
+  }
   console.log('llama.cpp ' + tag + ' ist installiert: ' + bin);
 }
 

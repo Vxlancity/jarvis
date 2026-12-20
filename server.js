@@ -4,12 +4,16 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { ROOT, VERSION, loadConfig, saveConfig } = require('./lib/config');
+const os = require('node:os');
+const { ROOT, VERSION, MODE, loadConfig, saveConfig } = require('./lib/config');
 const { findModel } = require('./lib/models');
 const system = require('./lib/system');
 const reader = require('./lib/reader');
 const engine = require('./lib/engine');
 const agent = require('./lib/agent');
+const actions = require('./lib/actions');
+const voice = require('./lib/voice');
+const modelInstaller = require('./lib/model-installer');
 const updater = require('./lib/updater');
 const views = require('./lib/views');
 
@@ -27,7 +31,7 @@ const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 };
 
 function sendJson(res, status, data) {
@@ -93,13 +97,54 @@ function serveStatic(res, relPath) {
   stream.pipe(res);
 }
 
+function hostnameOfHostHeader(hostHeader) {
+  const raw = String(hostHeader || '').trim().toLowerCase();
+  if (!raw) return '';
+  if (raw.startsWith('[')) {
+    const end = raw.indexOf(']');
+    return end > 0 ? raw.slice(0, end + 1) : raw;
+  }
+  return raw.split(':')[0];
+}
+
+function hostAllowed(hostHeader, cfg) {
+  const host = hostnameOfHostHeader(hostHeader);
+  if (!host) return false;
+  if (['127.0.0.1', 'localhost', '[::1]', '::1'].includes(host)) return true;
+  const sys = String(os.hostname() || '').toLowerCase();
+  if (sys && (host === sys || host === sys + '.local')) return true;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return true;
+  if (/^\[[0-9a-f:.]+\]$/.test(host)) return true;
+  const configured = String((cfg && cfg.host) || '').trim().toLowerCase();
+  if (configured && configured !== '0.0.0.0' && configured !== '::' && host === configured) return true;
+  return false;
+}
+
+function requestGuard(req, cfg) {
+  if (!hostAllowed(req.headers.host, cfg)) return 'Ungueltiger Host.';
+  const method = String(req.method || 'GET').toUpperCase();
+  if (method === 'GET' || method === 'HEAD') return null;
+  const host = String(req.headers.host || '').toLowerCase();
+  const origin = req.headers.origin;
+  if (origin) {
+    let originHost = '';
+    try { originHost = new URL(String(origin)).host.toLowerCase(); } catch { return 'Ungueltige Origin.'; }
+    if (originHost !== host) return 'Ungueltige Origin.';
+  }
+  if (String(req.headers['sec-fetch-site'] || '').toLowerCase() === 'cross-site') return 'Cross-Site-Anfrage abgelehnt.';
+  return null;
+}
+
 async function handleApi(req, res, url) {
   const route = url.pathname.replace(/^\/api/, '') || '/';
   const method = req.method || 'GET';
   const cfg = loadConfig();
 
+  const guardError = requestGuard(req, cfg);
+  if (guardError) return sendJson(res, 403, { error: guardError });
+
   if (route === '/health' && method === 'GET') {
-    return sendJson(res, 200, { ok: true, name: 'JARVIS', version: VERSION, mode: 'read-only' });
+    return sendJson(res, 200, { ok: true, name: 'JARVIS', version: VERSION, mode: MODE });
   }
 
   if (route === '/status' && method === 'GET') {
@@ -107,10 +152,12 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, {
       name: 'JARVIS',
       version: VERSION,
-      mode: 'read-only',
+      mode: MODE,
       beta: true,
       model: cfg.model,
       models: eng.models,
+      catalog: engine.catalog(cfg.model),
+      modelDownload: modelInstaller.getJob(),
       engineOnline: eng.online,
       engineLoading: eng.loading,
       engineError: eng.error || null,
@@ -158,7 +205,18 @@ async function handleApi(req, res, url) {
     if (model.length > 100 || /[\r\n]/.test(model)) return sendJson(res, 400, { error: 'Ungueltiger Modellname.' });
     if (!findModel(model)) return sendJson(res, 400, { error: 'Unbekanntes Modell. Bitte eines der empfohlenen Modelle waehlen.' });
     if (!engine.installedModels().some((m) => m.name === model)) {
-      return sendJson(res, 400, { error: 'Modell ' + model + ' ist nicht installiert. In der Konsole laden: node scripts/engine-install.js --model ' + model });
+      if (body.download) {
+        try {
+          const job = modelInstaller.startDownload(model, { activate: true });
+          return sendJson(res, 202, { ok: true, downloading: job.status === 'downloading', model, download: job });
+        } catch (err) {
+          return sendJson(res, err.status || 500, { error: err.message || 'Download konnte nicht gestartet werden.' });
+        }
+      }
+      return sendJson(res, 400, {
+        error: 'Modell ' + model + ' ist nicht installiert. Im Panel laden oder in der Konsole: node scripts/engine-install.js --model ' + model,
+        canDownload: true
+      });
     }
     const saved = saveConfig({ ...cfg, model });
     const started = await engine.restart(saved).catch((err) => ({ ok: false, error: err && err.message ? err.message : 'Engine konnte nicht gestartet werden.' }));
@@ -171,6 +229,39 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, await agent.ask(body.message, body.history));
     } catch (err) {
       return sendJson(res, err.status || 500, { error: err.message || 'Chat fehlgeschlagen.' });
+    }
+  }
+
+  if (route === '/actions/approve' && method === 'POST') {
+    const body = await readBody(req);
+    try {
+      return sendJson(res, 200, await agent.approve(body.id));
+    } catch (err) {
+      return sendJson(res, err.status || 500, { error: err.message || 'Aktion fehlgeschlagen.' });
+    }
+  }
+
+  if (route === '/actions/reject' && method === 'POST') {
+    const body = await readBody(req);
+    try {
+      return sendJson(res, 200, await agent.reject(body.id));
+    } catch (err) {
+      return sendJson(res, err.status || 500, { error: err.message || 'Aktion fehlgeschlagen.' });
+    }
+  }
+
+  if (route === '/voice' && method === 'GET') {
+    return sendJson(res, 200, voice.status());
+  }
+
+  if (route === '/voice/speak' && method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const audio = await voice.synthesize(body.text);
+      res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store', 'Content-Length': audio.length });
+      return res.end(audio);
+    } catch (err) {
+      return sendJson(res, err.status || 500, { error: err.message || 'Sprachausgabe fehlgeschlagen.' });
     }
   }
 
@@ -235,7 +326,7 @@ server.on('error', (err) => {
 
 server.listen(cfg.port, cfg.host, () => {
   const shownHost = cfg.host === '0.0.0.0' || cfg.host === '::' ? '127.0.0.1' : cfg.host;
-  console.log('JARVIS ' + VERSION + ' laeuft auf http://' + shownHost + ':' + cfg.port + ' (Bind: ' + cfg.host + ', Modus: read-only)');
+  console.log('JARVIS ' + VERSION + ' laeuft auf http://' + shownHost + ':' + cfg.port + ' (Bind: ' + cfg.host + ', Modus: ' + MODE + ')');
   engine.start(cfg).then((r) => {
     if (r && r.ok && r.started) console.log('[engine] Lokale KI-Engine startet (Modell ' + cfg.model + ').');
     else if (r && r.ok) console.log('[engine] Kein aktives Modell.');
